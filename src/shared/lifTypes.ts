@@ -7,6 +7,9 @@ export type LifElement = {
   height?: number;
   channels?: number;
   resolution?: number;
+  micronsPerPixelX?: number;
+  micronsPerPixelY?: number;
+  magnification?: number;
   stageX?: number;
   stageY?: number;
   collectorHolderPosition?: string;

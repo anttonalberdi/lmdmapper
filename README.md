@@ -1,4 +1,4 @@
-# LMDmapper (v1.4.5)
+# LMDmapper (v1.4.6)
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.20827562.svg)](https://doi.org/10.5281/zenodo.20827562)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -39,6 +39,32 @@ For other releases, browse the [all-versions Zenodo record](https://doi.org/10.5
 - Parse and list image elements with metadata
 - View 2D RGB 8-bit images
 - Spatial layout canvas using stage positions
+
+## Performance
+Measured on an Apple M3 (8 cores, 16 GB RAM) with synthetic sessions. Listing
+the images in a `.lif` file reads only its XML header, image data is read on
+demand, and thumbnails are built by strided row reads, so browsing a session
+does not scale with the size of the file.
+
+| Session | `.lif` size | List images | First image shown | Further images |
+| --- | ---: | ---: | ---: | ---: |
+| 24 images, 1024x1024 px | 72 MB | 2 ms | 44 ms | 7 ms |
+| 96 images, 1024x1024 px | 288 MB | 7 ms | 126 ms | 7 ms |
+| 500 images, 256x256 px | 94 MB | 25 ms | 43 ms | 3 ms |
+| 2 slide overviews, 12000x9000 px | 618 MB | 1 ms | 179 ms | 6 ms |
+
+Saving and reloading a session with 960 cut points takes under 2 ms for a
+0.5 MB `.lmd` file; a workspace of 6 sessions (2304 cut points) takes about
+4 ms for 1.7 MB. Peak additional memory stays below 160 MB while listing and
+browsing thumbnails, and rises to roughly the size of the image when a
+full-resolution element is displayed.
+
+Full method, caveats, and known limits: [docs/benchmark.md](docs/benchmark.md).
+Reproduce with:
+
+```bash
+npm run benchmark
+```
 
 ## Requirements
 - Node.js 18+
@@ -119,9 +145,15 @@ npm run generate:fixture
 This writes `toy.lif` in the project root. Use **Import LIF files** in the app to load it.
 The generated file is ignored by Git.
 
-## Limitations (v1.4.5)
+Larger synthetic files can be generated for testing and benchmarking:
+
+```bash
+node scripts/generate-toy-lif.js --elements 96 --width 1024 --height 1024 --out big.lif
+```
+
+## Limitations (v1.4.6)
 - Only supports 2D RGB, 8-bit, interleaved data (C=3)
-- Elements with other formats are listed but show “Unsupported format (v1.4.5)”
+- Elements with other formats are listed but show “Unsupported format (v1.4.6)”
 - Spatial layout requires StageposX/StageposY metadata
 
 ## Contributing and License

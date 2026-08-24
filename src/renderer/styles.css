@@ -3456,6 +3456,36 @@ button.coord-indicator {
   color: var(--muted);
 }
 
+.control-row.control-row-stacked {
+  grid-template-columns: 1fr;
+  gap: 4px;
+  align-items: start;
+}
+
+.control-scale-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.control-scale-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--edge);
+  background: var(--panel-strong);
+  font-family: 'Source Code Pro', ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--ink);
+}
+
+.control-scale-item em {
+  font-style: normal;
+  color: var(--muted);
+}
+
 .stepper {
   display: grid;
   grid-template-columns: 24px minmax(64px, 78px) 24px;

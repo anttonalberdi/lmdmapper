@@ -18,7 +18,26 @@ const DEFAULT_STAGE_POSITION = 2;
 const DEFAULT_MICROSAMPLE_START = 1;
 const APP_VERSION = typeof packageJson.version === 'string' ? packageJson.version : '0.0.0';
 const MANUAL_COORDINATE_LABEL = 'Manual coordinate';
+// Fallback only. Real scale comes from each element's DimensionDescription
+// Length/Unit in the .lif; this value is used when a file omits them.
 const DEFAULT_MICRONS_PER_PIXEL = 0.326137;
+
+type PixelScaleSource = {
+  micronsPerPixelX?: number;
+  micronsPerPixelY?: number;
+};
+
+const resolveElementScale = (
+  element: PixelScaleSource | undefined,
+  fallback: number
+): { x: number; y: number } => {
+  const rawX = element?.micronsPerPixelX;
+  const rawY = element?.micronsPerPixelY;
+  const x = typeof rawX === 'number' && Number.isFinite(rawX) && rawX > 0 ? rawX : undefined;
+  const y = typeof rawY === 'number' && Number.isFinite(rawY) && rawY > 0 ? rawY : undefined;
+  const safeFallback = Number.isFinite(fallback) && fallback > 0 ? fallback : DEFAULT_MICRONS_PER_PIXEL;
+  return { x: x ?? y ?? safeFallback, y: y ?? x ?? safeFallback };
+};
 
 type ThumbState = {
   canvas: HTMLCanvasElement;
@@ -89,6 +108,8 @@ type CoordinateImagePoint = {
   supported: boolean;
   width?: number;
   height?: number;
+  micronsPerPixelX?: number;
+  micronsPerPixelY?: number;
   orphan: boolean;
   sequence: number;
 };
@@ -2981,16 +3002,15 @@ const parseImageNames = (value: string | undefined): { preImage?: string; cutIma
   let preImage: string | undefined;
   let cutImage: string | undefined;
   for (const part of parts) {
-    const normalized = normalizeImageName(part);
-    if (!preImage && normalized.includes('pre_wil')) {
+    if (!preImage && isPreCutImageName(part)) {
       preImage = part;
       continue;
     }
-    if (!cutImage && normalized.includes('cut_wol')) {
+    if (!cutImage && isPostCutImageName(part)) {
       cutImage = part;
     }
   }
-  if (!preImage && parts[0] && !normalizeImageName(parts[0]).includes('cut_wol')) {
+  if (!preImage && parts[0] && !isPostCutImageName(parts[0])) {
     preImage = parts[0];
   }
   if (!cutImage && parts.length > 1) {
@@ -3077,16 +3097,28 @@ const normalizeImageName = (value: string | undefined): string => {
   return value.trim().replace(/^"|"$|^'|'$/g, '').toLowerCase();
 };
 
+// The microscope software used to export post-cut images as `cut_wol` and now
+// exports them as `cut_wil`. Both spellings stay accepted so projects and CSVs
+// recorded before the rename keep resolving. Insert images are still `ins_wol`.
+const PRE_CUT_IMAGE_PATTERN = /pre_w[io]l/;
+const POST_CUT_IMAGE_PATTERN = /cut_w[io]l/;
+const INSERT_IMAGE_PATTERN = /ins_wol/;
+
+const isPreCutImageName = (value: string | undefined): boolean =>
+  PRE_CUT_IMAGE_PATTERN.test(normalizeImageName(value));
+
+const isPostCutImageName = (value: string | undefined): boolean =>
+  POST_CUT_IMAGE_PATTERN.test(normalizeImageName(value));
+
+const isInsertImageName = (value: string | undefined): boolean =>
+  INSERT_IMAGE_PATTERN.test(normalizeImageName(value));
+
 function classifyElementName(name: string): ElementGroup {
-  const lower = name.toLowerCase();
-  if (lower.includes('pre_wil')) {
+  if (isPreCutImageName(name)) {
     return 'pre';
   }
-  if (lower.includes('cut_wol')) {
+  if (isPostCutImageName(name)) {
     return 'post';
-  }
-  if (lower.includes('ins_wol')) {
-    return 'other';
   }
   return 'other';
 }
@@ -4397,6 +4429,40 @@ export default function App(): JSX.Element {
     });
   }, [elements, search]);
 
+  // What the loaded .lif files actually declare, so the UI can show whether the
+  // manual fallback is in play at all.
+  const detectedPixelScales = useMemo(() => {
+    const seen = new Map<string, number>();
+    let withoutScale = 0;
+    for (const item of elements) {
+      if (!item.supported) {
+        continue;
+      }
+      const x = item.micronsPerPixelX;
+      const y = item.micronsPerPixelY;
+      if (
+        typeof x !== 'number' ||
+        !Number.isFinite(x) ||
+        x <= 0 ||
+        typeof y !== 'number' ||
+        !Number.isFinite(y) ||
+        y <= 0
+      ) {
+        withoutScale += 1;
+        continue;
+      }
+      const key = `${x.toFixed(6)}x${y.toFixed(6)}`;
+      seen.set(key, (seen.get(key) ?? 0) + 1);
+    }
+    const values = Array.from(seen.entries())
+      .map(([key, count]) => {
+        const [x, y] = key.split('x').map(Number);
+        return { x, y, count };
+      })
+      .sort((a, b) => a.x - b.x);
+    return { values, withoutScale };
+  }, [elements]);
+
   const hasCoordinateInputs = lifFiles.length > 0 && csvFiles.length > 0;
   const updatePlate = (
     index: number,
@@ -5126,10 +5192,11 @@ export default function App(): JSX.Element {
             element.width !== undefined &&
             element.height !== undefined
           ) {
-            const originX = element.stageX - (element.width * micronsPerPixel) / 2;
-            const originY = element.stageY - (element.height * micronsPerPixel) / 2;
-            computedX = originX + cell.pixelX * micronsPerPixel;
-            computedY = originY + cell.pixelY * micronsPerPixel;
+            const scale = resolveElementScale(element, micronsPerPixel);
+            const originX = element.stageX - (element.width * scale.x) / 2;
+            const originY = element.stageY - (element.height * scale.y) / 2;
+            computedX = originX + cell.pixelX * scale.x;
+            computedY = originY + cell.pixelY * scale.y;
           }
           let x: number | undefined;
           let y: number | undefined;
@@ -5443,6 +5510,8 @@ export default function App(): JSX.Element {
         supported: item.supported,
         width: item.width,
         height: item.height,
+        micronsPerPixelX: item.micronsPerPixelX,
+        micronsPerPixelY: item.micronsPerPixelY,
         orphan: orphanImageIds.has(item.uiId),
         sequence: extractImageSequence(item.name) ?? Number.MIN_SAFE_INTEGER
       }))
@@ -5642,10 +5711,11 @@ export default function App(): JSX.Element {
             csvCell.pixelX !== undefined &&
             csvCell.pixelY !== undefined
           ) {
-            const originX = element.stageX - (element.width * micronsPerPixel) / 2;
-            const originY = element.stageY - (element.height * micronsPerPixel) / 2;
-            computedX = originX + csvCell.pixelX * micronsPerPixel;
-            computedY = originY + csvCell.pixelY * micronsPerPixel;
+            const scale = resolveElementScale(element, micronsPerPixel);
+            const originX = element.stageX - (element.width * scale.x) / 2;
+            const originY = element.stageY - (element.height * scale.y) / 2;
+            computedX = originX + csvCell.pixelX * scale.x;
+            computedY = originY + csvCell.pixelY * scale.y;
           }
           let xCoord: number | undefined;
           let yCoord: number | undefined;
@@ -10370,10 +10440,9 @@ export default function App(): JSX.Element {
 
     const padding = 40 * (window.devicePixelRatio || 1);
     const imageBounds = points.map((point) => {
-      const halfWidth =
-        point.width && micronsPerPixel > 0 ? (point.width * micronsPerPixel) / 2 : 0;
-      const halfHeight =
-        point.height && micronsPerPixel > 0 ? (point.height * micronsPerPixel) / 2 : 0;
+      const scale = resolveElementScale(point, micronsPerPixel);
+      const halfWidth = point.width ? (point.width * scale.x) / 2 : 0;
+      const halfHeight = point.height ? (point.height * scale.y) / 2 : 0;
       return {
         minX: point.x - halfWidth,
         maxX: point.x + halfWidth,
@@ -10428,8 +10497,14 @@ export default function App(): JSX.Element {
         (canvas.width - padding * 2) / spanX,
         (canvas.height - padding * 2) / spanY
       );
-      if (micronsPerPixel > 0) {
-        baseScale = Math.min(baseScale, 1 / micronsPerPixel);
+      // Cap at 1:1 for the finest image on the map, so a mixed-magnification
+      // session is not clamped to the coarsest overview's pixel size.
+      const finestMicronsPerPixel = points.reduce((finest, point) => {
+        const scale = resolveElementScale(point, micronsPerPixel);
+        return Math.min(finest, scale.x, scale.y);
+      }, micronsPerPixel);
+      if (finestMicronsPerPixel > 0) {
+        baseScale = Math.min(baseScale, 1 / finestMicronsPerPixel);
       }
       baseOffsetX = padding - minX * baseScale;
       baseOffsetY = padding - minY * baseScale;
@@ -10520,10 +10595,9 @@ export default function App(): JSX.Element {
       const baseSize = 26;
       const size = Math.max(16, Math.min(1024, baseSize * zoom));
       const aspect = point.width && point.height ? point.height / point.width : 1;
-      const physicalWidth =
-        point.width && micronsPerPixel > 0 ? point.width * micronsPerPixel : undefined;
-      const physicalHeight =
-        point.height && micronsPerPixel > 0 ? point.height * micronsPerPixel : undefined;
+      const pointScale = resolveElementScale(point, micronsPerPixel);
+      const physicalWidth = point.width ? point.width * pointScale.x : undefined;
+      const physicalHeight = point.height ? point.height * pointScale.y : undefined;
       const drawW = physicalWidth ? physicalWidth * baseScale * zoom : size;
       const drawH = physicalHeight ? physicalHeight * baseScale * zoom : Math.max(14, size * aspect);
 
@@ -11199,7 +11273,9 @@ export default function App(): JSX.Element {
           supported: item.supported,
           orphan: orphanImageIds.has(item.uiId),
           width: item.width,
-          height: item.height
+          height: item.height,
+          micronsPerPixelX: item.micronsPerPixelX,
+          micronsPerPixelY: item.micronsPerPixelY
         }));
 
       for (const point of points) {
@@ -11208,10 +11284,9 @@ export default function App(): JSX.Element {
         const baseSize = 26;
         const size = Math.max(16, Math.min(1024, baseSize * zoom));
         const aspect = point.width && point.height ? point.height / point.width : 1;
-        const physicalWidth =
-          point.width && micronsPerPixel > 0 ? point.width * micronsPerPixel : undefined;
-        const physicalHeight =
-          point.height && micronsPerPixel > 0 ? point.height * micronsPerPixel : undefined;
+        const pointScale = resolveElementScale(point, micronsPerPixel);
+        const physicalWidth = point.width ? point.width * pointScale.x : undefined;
+        const physicalHeight = point.height ? point.height * pointScale.y : undefined;
         const drawW = physicalWidth ? physicalWidth * baseScale * zoom : size;
         const drawH = physicalHeight
           ? physicalHeight * baseScale * zoom
@@ -11844,7 +11919,7 @@ export default function App(): JSX.Element {
         continue;
       }
       const fileElements = response.elements
-        .filter((element) => !element.name.toLowerCase().includes('ins_wol'))
+        .filter((element) => !isInsertImageName(element.name))
         .map((element) => ({
           ...element,
           sourceFile: response.filePath,
@@ -12323,10 +12398,11 @@ export default function App(): JSX.Element {
           ) {
             continue;
           }
-          const originX = element.stageX - (element.width * micronsPerPixel) / 2;
-          const originY = element.stageY - (element.height * micronsPerPixel) / 2;
-          const x = originX + csvCell.pixelX * micronsPerPixel;
-          const y = originY + csvCell.pixelY * micronsPerPixel;
+          const scale = resolveElementScale(element, micronsPerPixel);
+          const originX = element.stageX - (element.width * scale.x) / 2;
+          const originY = element.stageY - (element.height * scale.y) / 2;
+          const x = originX + csvCell.pixelX * scale.x;
+          const y = originY + csvCell.pixelY * scale.y;
           if (!Number.isFinite(x) || !Number.isFinite(y)) {
             continue;
           }
@@ -17374,18 +17450,45 @@ export default function App(): JSX.Element {
                     />
                     <span className="control-value">{Math.round(imageOpacity * 100)}%</span>
                   </label>
-                  <label className="control-row">
-                    <span>µm per pixel</span>
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0.001"
-                      value={micronsPerPixel}
-                      onChange={(event) => setMicronsPerPixel(Number(event.target.value) || 0)}
-                    />
-                  </label>
+                  {detectedPixelScales.values.length > 0 ? (
+                    <div className="control-row control-row-stacked">
+                      <span>µm per pixel (from LIF)</span>
+                      <div className="control-scale-list">
+                        {detectedPixelScales.values.map((scale) => (
+                          <span
+                            key={`${scale.x}-${scale.y}`}
+                            className="control-scale-item"
+                            title={`X ${scale.x.toFixed(6)} µm/px, Y ${scale.y.toFixed(6)} µm/px`}
+                          >
+                            {scale.x.toFixed(4)}
+                            <em>×{scale.count}</em>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                  {detectedPixelScales.withoutScale > 0 || detectedPixelScales.values.length === 0 ? (
+                    <label className="control-row">
+                      <span>µm per pixel (fallback)</span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0.001"
+                        value={micronsPerPixel}
+                        onChange={(event) => setMicronsPerPixel(Number(event.target.value) || 0)}
+                      />
+                    </label>
+                  ) : null}
                   <div className="control-hint">
-                    Adjust µm per pixel to align stage coordinates with image sizes.
+                    {detectedPixelScales.values.length === 0
+                      ? 'No pixel size found in the loaded files. Coordinates use the fallback value above.'
+                      : detectedPixelScales.withoutScale > 0
+                        ? `${detectedPixelScales.withoutScale} image${
+                            detectedPixelScales.withoutScale === 1 ? '' : 's'
+                          } declare no pixel size and use the fallback above. The rest use their own.`
+                        : detectedPixelScales.values.length === 1
+                          ? 'Pixel size is read from each image in the LIF file.'
+                          : `Pixel size is read from each image in the LIF file (${detectedPixelScales.values.length} magnifications in this session).`}
                   </div>
                 </div>
               </aside>
@@ -17454,7 +17557,7 @@ export default function App(): JSX.Element {
                           checked={filterPost}
                           onChange={(event) => setFilterPost(event.target.checked)}
                         />
-                        <span>Post-cut (cut_wol)</span>
+                        <span>Post-cut (cut_wil)</span>
                       </label>
                       <label className="filter-row">
                         <input

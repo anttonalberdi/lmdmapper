@@ -284,6 +284,7 @@ function extractElements(xml: unknown): LifElement[] {
     const dims = extractDimensions(imageDescNode);
     const channels = dims.channels ?? extractChannelCount(imageDescNode);
     const resolution = dims.resolution ?? extractResolution(imageDescNode);
+    const magnification = findFirstNumber(elementNode, ['Magnification']);
 
     const stageXRaw = findFirstNumber(elementNode, [
       'StageposX',
@@ -327,6 +328,9 @@ function extractElements(xml: unknown): LifElement[] {
       height,
       channels: channels || undefined,
       resolution: resolution || undefined,
+      micronsPerPixelX: dims.micronsPerPixelX,
+      micronsPerPixelY: dims.micronsPerPixelY,
+      magnification,
       stageX,
       stageY,
       collectorHolderPosition,
@@ -715,17 +719,70 @@ async function computeDataOffset(
   return tokenOffset + tokenLength + skip;
 }
 
+const MICRONS_PER_UNIT: Record<string, number> = {
+  m: 1e6,
+  dm: 1e5,
+  cm: 1e4,
+  mm: 1e3,
+  um: 1,
+  '\u00b5m': 1,
+  '\u03bcm': 1,
+  micron: 1,
+  microns: 1,
+  nm: 1e-3,
+  pm: 1e-6,
+  in: 25400,
+  inch: 25400
+};
+
+function normalizeUnit(value?: string): string | undefined {
+  if (!value) {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  const lower = trimmed.toLowerCase();
+  return Object.prototype.hasOwnProperty.call(MICRONS_PER_UNIT, lower) ? lower : undefined;
+}
+
+// Leica writes the physical extent of an axis as Length in Unit, spanning the full
+// pixel count (Length / NumberOfElements). Verified against acquisitions where X and
+// Y are known to be isotropic: dividing by NumberOfElements makes the two axes agree,
+// dividing by NumberOfElements - 1 does not.
+function toMicronsPerPixel(
+  length: number | undefined,
+  unit: string | undefined,
+  count: number | undefined
+): number | undefined {
+  if (length === undefined || !count || count <= 0) {
+    return undefined;
+  }
+  const normalizedUnit = normalizeUnit(unit);
+  if (!normalizedUnit) {
+    return undefined;
+  }
+  const microns = Math.abs(length) * MICRONS_PER_UNIT[normalizedUnit];
+  const perPixel = microns / count;
+  return Number.isFinite(perPixel) && perPixel > 0 ? perPixel : undefined;
+}
+
 function extractDimensions(node: unknown): {
   width?: number;
   height?: number;
   channels?: number;
   resolution?: number;
+  micronsPerPixelX?: number;
+  micronsPerPixelY?: number;
 } {
-  const dims = findAllNodes(node, 'DimensionDescription');
+  const dims = findAllNodesExcluding(node, 'DimensionDescription', ['Element']);
   let width: number | undefined;
   let height: number | undefined;
   let channels: number | undefined;
   let resolution: number | undefined;
+  let micronsPerPixelX: number | undefined;
+  let micronsPerPixelY: number | undefined;
 
   for (const dim of dims) {
     const rawDimId =
@@ -733,12 +790,16 @@ function extractDimensions(node: unknown): {
     const dimId = normalizeDimId(rawDimId);
     const count = toNumber(getAttr(dim, 'NumberOfElements') || getAttr(dim, 'NumberElements'));
     const res = toNumber(getAttr(dim, 'Resolution'));
+    const length = toNumber(getAttr(dim, 'Length'));
+    const unit = getAttr(dim, 'Unit');
 
     if (dimId === 'X' && count) {
       width = count;
+      micronsPerPixelX = micronsPerPixelX ?? toMicronsPerPixel(length, unit, count);
     }
     if (dimId === 'Y' && count) {
       height = count;
+      micronsPerPixelY = micronsPerPixelY ?? toMicronsPerPixel(length, unit, count);
     }
     if (dimId === 'C' && count) {
       channels = count;
@@ -748,11 +809,11 @@ function extractDimensions(node: unknown): {
     }
   }
 
-  return { width, height, channels, resolution };
+  return { width, height, channels, resolution, micronsPerPixelX, micronsPerPixelY };
 }
 
 function extractChannelCount(node: unknown): number | undefined {
-  const channels = findAllNodes(node, 'ChannelDescription');
+  const channels = findAllNodesExcluding(node, 'ChannelDescription', ['Element']);
   if (channels.length > 0) {
     return channels.length;
   }
@@ -760,7 +821,7 @@ function extractChannelCount(node: unknown): number | undefined {
 }
 
 function extractResolution(node: unknown): number | undefined {
-  const channels = findAllNodes(node, 'ChannelDescription');
+  const channels = findAllNodesExcluding(node, 'ChannelDescription', ['Element']);
   for (const channel of channels) {
     const res = toNumber(getAttr(channel, 'Resolution')) || toNumber(getAttr(channel, 'BitsPerPixel'));
     if (res) {

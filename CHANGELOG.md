@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented in this file.
 
+## [Unreleased]
+
+## [1.4.6] - 2026-08-24
+
+- Added a performance benchmark (`npm run benchmark`) that measures `.lif` listing, thumbnail and full-image loading, and session save/load on synthetic sessions of increasing size, with results and known limits documented in `docs/benchmark.md` and summarised in the README. The toy `.lif` generator now accepts `--elements`, `--width`, `--height`, and `--out` so larger test files can be produced.
+- Post-cut images renamed to `cut_wil` by the updated microscope software are recognised again. Image classification and CSV `Image Name(s)` parsing accept both `cut_wil` and the earlier `cut_wol` spelling, so sessions recorded before and after the rename both resolve. Previously every `cut_wil` image was dropped from the Coordinates map and no pre-cut/post-cut pair could be formed.
+- Fixed a CSV row listing only a post-cut image being filed as a pre-cut image under the new naming.
+- Image pixel size is now read from each image's `DimensionDescription` `Length` and `Unit` in the `.lif` file instead of a hardcoded 0.326137 µm/px, so cut coordinates follow the acquisition settings of the loaded data. Metre, millimetre, centimetre, micrometre (both the micro sign and Greek mu), nanometre, picometre, and inch units are converted; an unrecognised unit falls back rather than being scaled wrongly. Per-axis values are used independently, so anisotropic pixels are handled correctly.
+- Sessions mixing magnifications now render correctly. Each image is drawn at the physical size declared in the file, so low-magnification inspection overviews no longer appear at a fraction of their true footprint alongside high-magnification pre-cut and post-cut images, and the map zoom limit follows the finest image on screen instead of a single project-wide value.
+- The Stitching Controls µm-per-pixel field now reports the pixel sizes detected in the loaded files, with an image count per distinct value. The manual input is shown only when an image declares no pixel size, and acts as a fallback for those images alone.
+- Element metadata lookups no longer descend into nested elements, so a container element no longer reports the summed channel count of all its children.
+
 ## [1.4.5] - 2026-06-24
 
 - Collection tab area values now accept whole numbers up to 8 digits (µm²) instead of a fixed 4 digits, so large cut areas such as 5000 and 5000000 are no longer indistinguishable; a column becomes active once any area value is entered, and consecutive columns still cannot share the same value.

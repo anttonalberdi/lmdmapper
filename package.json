@@ -1,6 +1,6 @@
 {
   "name": "lmdmapper",
-  "version": "1.4.5",
+  "version": "1.4.6",
   "buildDate": "2026-06-24",
   "description": "LMDmapper - Leica .lif spatial visualization tool (v1.4.5)",
   "author": "Antton Alberdi",
@@ -29,6 +29,7 @@
     "build:main": "tsc -p tsconfig.main.json",
     "lint": "eslint . --ext .ts,.tsx",
     "generate:fixture": "node scripts/generate-toy-lif.js",
+    "benchmark": "node scripts/benchmark.js",
     "release:build": "node scripts/release-build.js"
   },
   "dependencies": {
