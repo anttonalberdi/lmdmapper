@@ -13,8 +13,8 @@ identifiers:
     value: 10.5281/zenodo.20827562
     description: Concept DOI for all versions (resolves to the latest release)
   - type: doi
-    value: 10.5281/zenodo.20827563
-    description: DOI for version 1.4.5
+    value: 10.5281/zenodo.22085061
+    description: DOI for version 1.4.6
 abstract: >-
   LMDmapper is an open-source desktop application for curating Leica laser
   microdissection sessions by linking .lif image metadata, microscope export
