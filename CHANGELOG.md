@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-08-25
+
+- Contours and cut points can now be exported as GeoJSON from the Overview view. Closed contours become `Polygon` features, open ones stay `LineString`, and cut points become `Point` features named by microsample code. Geometry is written in the pixel frame of the aligned overview image with QuPath annotation properties (`objectType`, `name`, `classification` with packed ARGB colour), so the file imports directly onto that image in QuPath, ImageJ, or napari. Each feature also carries the same geometry in stage micrometres plus the microsample, well, plate, and sample-type identifiers needed to join back to the metadata CSV.
+- Added an `Export crop reference` action that writes a JSON sidecar next to the crop PNG, recording the crop bounds in stage micrometres, the output pixel size, the micrometres-per-pixel scale, and the alignment of each overview layer. This makes the exported crop a spatially referenced image rather than an unscaled PNG.
+- Overview crop CSV export now includes `Xcoord` / `Ycoord` stage-coordinate columns alongside the crop-relative `Pixel X` / `Pixel Y` values, and control rows without crop coordinates still carry their stage coordinates when they have them.
+- Fixed crop CSV pixel coordinates being offset from the exported crop image whenever the selection rectangle extended past the edge of the overview image. Pixel positions are now derived from the same stage-space rectangle the PNG canvas is drawn into, and rounded identically, so the two files overlay exactly.
+- Added `docs/interoperability.md` documenting the three coordinate spaces used by LMDmapper exports and how to consume them in QuPath, ImageJ/Fiji, napari, Scanpy/AnnData, and Seurat.
+
 ## [1.4.6] - 2026-08-24
 
 - Added a performance benchmark (`npm run benchmark`) that measures `.lif` listing, thumbnail and full-image loading, and session save/load on synthetic sessions of increasing size, with results and known limits documented in `docs/benchmark.md` and summarised in the README. The toy `.lif` generator now accepts `--elements`, `--width`, `--height`, and `--out` so larger test files can be produced.

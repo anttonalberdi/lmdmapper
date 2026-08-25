@@ -1,4 +1,4 @@
-# LMDmapper (v1.4.6)
+# LMDmapper (v1.5.0)
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.20827562.svg)](https://doi.org/10.5281/zenodo.20827562)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -39,6 +39,20 @@ For other releases, browse the [all-versions Zenodo record](https://doi.org/10.5
 - Parse and list image elements with metadata
 - View 2D RGB 8-bit images
 - Spatial layout canvas using stage positions
+
+## Interoperability
+Everything LMDmapper produces is meant to leave the application. Metadata and
+crop tables are exported as CSV, contours and cut points as GeoJSON that imports
+directly into QuPath, ImageJ/Fiji, or napari, crop images as PNG with a JSON
+sidecar carrying the stage-coordinate reference, and session state as plain JSON
+`.lmd` / `.mlmd` files.
+
+The metadata CSV is keyed by microsample code, so it joins straight into
+`adata.obs` in Scanpy or `AddMetaData` in Seurat, with stage coordinates usable
+as a spatial embedding.
+
+Coordinate systems, file layouts, and worked examples for each of these tools:
+[docs/interoperability.md](docs/interoperability.md).
 
 ## Performance
 Measured on an Apple M3 (8 cores, 16 GB RAM) with synthetic sessions. Listing
@@ -151,9 +165,9 @@ Larger synthetic files can be generated for testing and benchmarking:
 node scripts/generate-toy-lif.js --elements 96 --width 1024 --height 1024 --out big.lif
 ```
 
-## Limitations (v1.4.6)
+## Limitations (v1.5.0)
 - Only supports 2D RGB, 8-bit, interleaved data (C=3)
-- Elements with other formats are listed but show “Unsupported format (v1.4.6)”
+- Elements with other formats are listed but show “Unsupported format (v1.5.0)”
 - Spatial layout requires StageposX/StageposY metadata
 
 ## Contributing and License

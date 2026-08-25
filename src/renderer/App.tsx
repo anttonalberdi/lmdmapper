@@ -528,6 +528,8 @@ type OverviewCropCsvRow = {
   plateLabel?: string;
   x?: number;
   y?: number;
+  stageX?: number;
+  stageY?: number;
 };
 type OverviewContour = {
   id: string;
@@ -1475,6 +1477,39 @@ const serializeOverviewContours = (contours: OverviewContour[]) =>
     layer: contour.layer,
     points: contour.points
   }));
+
+// QuPath stores annotation colours as a packed signed 32-bit ARGB integer, which is
+// how they are written into and read back from GeoJSON `classification.colorRGB`.
+const hexColorToPackedArgb = (hex: string): number => {
+  const match = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!match) {
+    return 0xff9ca3af | 0;
+  }
+  return (0xff000000 | Number.parseInt(match[1], 16)) | 0;
+};
+
+const roundCoordinate = (value: number) => Number(value.toFixed(3));
+
+type GeoJsonFeature = {
+  type: 'Feature';
+  id: string;
+  geometry:
+    | { type: 'Polygon'; coordinates: number[][][] }
+    | { type: 'LineString'; coordinates: number[][] }
+    | { type: 'Point'; coordinates: number[] };
+  properties: Record<string, unknown>;
+};
+
+// Maps a stage-space point (micrometres) into the pixel frame of an aligned overview
+// image, which is the coordinate space QuPath and ImageJ expect for imported objects.
+const makeStageToImagePixelMapper = (
+  layerRect: { x: number; y: number; w: number; h: number },
+  imageWidth: number,
+  imageHeight: number
+) => (point: { x: number; y: number }) => [
+  roundCoordinate(((point.x - layerRect.x) / layerRect.w) * imageWidth),
+  roundCoordinate(((point.y - layerRect.y) / layerRect.h) * imageHeight)
+];
 
 const snapshotOverviewState = (state: OverviewState): OverviewState => ({
   pre: { ...state.pre, bitmap: null },
@@ -7833,15 +7868,13 @@ export default function App(): JSX.Element {
     const clampedY = Math.max(0, cropY);
     const clampedW = Math.max(1, Math.min(cropW, imgW - clampedX));
     const clampedH = Math.max(1, Math.min(cropH, imgH - clampedY));
-    const sourceRectPx = {
-      x: clampedX,
-      y: clampedY,
-      w: clampedW,
-      h: clampedH
+    const rawExportTarget = overviewExport ?? { w: clampedW, h: clampedH };
+    // Rounded the same way the PNG canvas is sized in handleExportCropImage, so the
+    // CSV pixel columns land on exactly the pixels of the exported image.
+    const exportTarget = {
+      w: Math.max(1, Math.round(rawExportTarget.w)),
+      h: Math.max(1, Math.round(rawExportTarget.h))
     };
-    const exportTarget = overviewExport ?? { w: clampedW, h: clampedH };
-    const scaleX = exportTarget.w / clampedW;
-    const scaleY = exportTarget.h / clampedH;
     const rectPx = {
       x: 0,
       y: 0,
@@ -7852,12 +7885,14 @@ export default function App(): JSX.Element {
     const insideRows: OverviewCropCsvRow[] = [];
     const outsideRows: OverviewCropCsvRow[] = [];
     const allRows: OverviewCropCsvRow[] = [];
+    // Crop-local pixels are derived from the stage-space selection rectangle, which is
+    // also the frame the exported PNG canvas is drawn into. Deriving them from the
+    // clamped source rectangle instead would shift the points whenever the selection
+    // extends past the edge of the overview image.
     for (const point of overviewCutPoints) {
       if (pointInRect({ x: point.x, y: point.y }, rect)) {
-        const px =
-          (((point.x - layerRect.x) / layerRect.w) * imgW - sourceRectPx.x) * scaleX;
-        const py =
-          (((point.y - layerRect.y) / layerRect.h) * imgH - sourceRectPx.y) * scaleY;
+        const px = ((point.x - rect.x) / rect.w) * exportTarget.w;
+        const py = ((point.y - rect.y) / rect.h) * exportTarget.h;
         const cut = {
           id: point.id,
           well: point.well,
@@ -7866,7 +7901,7 @@ export default function App(): JSX.Element {
           x: px,
           y: py
         };
-        const row = { ...cut };
+        const row = { ...cut, stageX: point.x, stageY: point.y };
         cuts.push(cut);
         insideRows.push(row);
         allRows.push(row);
@@ -7875,7 +7910,9 @@ export default function App(): JSX.Element {
           id: point.id,
           well: point.well,
           code: point.code,
-          plateLabel: point.plateLabel
+          plateLabel: point.plateLabel,
+          stageX: point.x,
+          stageY: point.y
         };
         outsideRows.push(row);
         allRows.push(row);
@@ -7884,7 +7921,6 @@ export default function App(): JSX.Element {
     setErrorBanner(null);
     return {
       rectPx,
-      sourceRectPx,
       cuts,
       insideRows,
       outsideRows,
@@ -8041,25 +8077,33 @@ export default function App(): JSX.Element {
       setStatus('Export not available.');
       return false;
     }
+    // Pixel columns are crop-local, matching the exported PNG. Stage columns carry the
+    // same points in micrometres so the table stays usable outside the crop frame.
     const lines = [
       [
         keywordLabel('plate'),
         keywordLabel('well'),
         keywordLabel('microsample'),
         keywordLabel('pixelX'),
-        keywordLabel('pixelY')
+        keywordLabel('pixelY'),
+        keywordLabel('xcoord'),
+        keywordLabel('ycoord')
       ]
         .map(csvEscape)
         .join(',')
     ];
+    const csvCoordinate = (value: number | undefined) =>
+      typeof value === 'number' && Number.isFinite(value) ? value.toFixed(2) : '';
     for (const cut of rows) {
       lines.push(
         [
           cut.plateLabel ?? '',
           cut.well ? formatWellCsvDisplay(cut.well) : '',
           cut.code ?? '',
-          typeof cut.x === 'number' && Number.isFinite(cut.x) ? cut.x.toFixed(2) : '',
-          typeof cut.y === 'number' && Number.isFinite(cut.y) ? cut.y.toFixed(2) : ''
+          csvCoordinate(cut.x),
+          csvCoordinate(cut.y),
+          csvCoordinate(cut.stageX),
+          csvCoordinate(cut.stageY)
         ]
           .map(csvEscape)
           .join(',')
@@ -8149,6 +8193,259 @@ export default function App(): JSX.Element {
       includeControls ? [...prompt.baseRows, ...prompt.controlRows] : prompt.baseRows,
       prompt.baseName
     );
+  };
+
+  // Builds a GeoJSON FeatureCollection holding the drawn contours and the visible cut
+  // points of the active cryosection, in the pixel frame of an aligned overview image.
+  // That is the coordinate space QuPath, ImageJ, and napari expect for imported objects.
+  const buildOverviewGeoJson = () => {
+    const preferredKeys: Array<'pre' | 'post'> =
+      overview.activeLayer === 'post' ? ['post', 'pre'] : ['pre', 'post'];
+    const referenceKey =
+      preferredKeys.find((key) => overview[key].bitmap && getOverviewLayerRect(overview[key])) ??
+      null;
+    if (!referenceKey) {
+      setErrorBanner('Load and align an overview image before exporting GeoJSON.');
+      return null;
+    }
+    const referenceState = overview[referenceKey];
+    const referenceRect = getOverviewLayerRect(referenceState);
+    const bitmap = referenceState.bitmap;
+    if (!referenceRect || !bitmap) {
+      return null;
+    }
+    const toPixel = makeStageToImagePixelMapper(referenceRect, bitmap.width, bitmap.height);
+    const features: GeoJsonFeature[] = [];
+
+    for (const contour of overviewContours) {
+      const stagePoints = getOverviewContourStagePoints(contour, overview, stagePosition);
+      if (stagePoints.length < 2) {
+        continue;
+      }
+      const pixelPoints = stagePoints.map(toPixel);
+      const displayName = getContourDisplayName(contour.name);
+      // A closed contour becomes a Polygon with an explicitly closed ring; an open one
+      // stays a LineString so no geometry is invented where the user drew none.
+      const geometry =
+        contour.closed && pixelPoints.length >= 3
+          ? { type: 'Polygon' as const, coordinates: [[...pixelPoints, pixelPoints[0]]] }
+          : { type: 'LineString' as const, coordinates: pixelPoints };
+      features.push({
+        type: 'Feature',
+        id: contour.id,
+        geometry,
+        properties: {
+          objectType: 'annotation',
+          name: displayName,
+          isLocked: false,
+          classification: {
+            name: displayName,
+            colorRGB: hexColorToPackedArgb(contour.color)
+          },
+          lmdmapper: {
+            kind: 'contour',
+            contourId: contour.id,
+            layer: contour.layer,
+            closed: contour.closed,
+            visibleInApp: contour.visible,
+            stagePointsMicrons: stagePoints.map((point) => [
+              roundCoordinate(point.x),
+              roundCoordinate(point.y)
+            ])
+          }
+        }
+      });
+    }
+
+    for (const point of overviewCutPoints) {
+      const wellLabel = point.well ? formatWellCsvDisplay(point.well) : '';
+      features.push({
+        type: 'Feature',
+        id: point.id,
+        geometry: { type: 'Point', coordinates: toPixel(point) },
+        properties: {
+          objectType: 'annotation',
+          name: point.code || wellLabel || point.id,
+          isLocked: false,
+          classification: {
+            name: sampleOptionLabel(point.sample),
+            colorRGB: hexColorToPackedArgb(CUT_POINT_COLORS[point.sample] ?? '#facc15')
+          },
+          lmdmapper: {
+            kind: 'cutPoint',
+            cutPointId: point.id,
+            microsample: point.code ?? '',
+            well: wellLabel,
+            plate: point.plateLabel ?? '',
+            sampleType: point.sample,
+            stageXMicrons: roundCoordinate(point.x),
+            stageYMicrons: roundCoordinate(point.y)
+          }
+        }
+      });
+    }
+
+    if (!features.length) {
+      setErrorBanner('Draw a contour or show cut points before exporting GeoJSON.');
+      return null;
+    }
+    setErrorBanner(null);
+    return {
+      type: 'FeatureCollection',
+      features,
+      // RFC 7946 foreign member. Readers that only understand plain GeoJSON ignore it,
+      // while it keeps the export traceable back to the session it came from.
+      lmdmapper: {
+        application: 'LMDmapper',
+        version: packageJson.version,
+        exportedAt: new Date().toISOString(),
+        cryosection:
+          getCryosectionName(activeCryosection) || `Cryosection ${activeCryosection + 1}`,
+        stagePosition,
+        geometryCoordinateSpace: 'reference-image-pixels',
+        referenceLayer: referenceKey,
+        referenceImagePath: referenceState.filePath,
+        referenceImageWidthPx: bitmap.width,
+        referenceImageHeightPx: bitmap.height,
+        micronsPerPixelX: roundCoordinate(referenceRect.w / bitmap.width),
+        micronsPerPixelY: roundCoordinate(referenceRect.h / bitmap.height),
+        stageOriginMicrons: {
+          x: roundCoordinate(referenceRect.x),
+          y: roundCoordinate(referenceRect.y)
+        }
+      }
+    };
+  };
+
+  const handleExportOverviewGeoJson = async () => {
+    if (!window.lifApi?.exportFile) {
+      setStatus('Export not available.');
+      return;
+    }
+    const collection = buildOverviewGeoJson();
+    if (!collection) {
+      return;
+    }
+    const cryoName = getCryosectionName(activeCryosection);
+    const baseName = safeFilename(cryoName || '', `Cryosection${activeCryosection + 1}`);
+    const response = await window.lifApi.exportFile({
+      data: JSON.stringify(collection, null, 2),
+      encoding: 'utf8',
+      defaultPath: `${baseName}_annotations.geojson`,
+      filters: [{ name: 'GeoJSON', extensions: ['geojson', 'json'] }]
+    });
+    if ('error' in response) {
+      setStatus(response.error);
+      return;
+    }
+    if ('canceled' in response) {
+      return;
+    }
+    setStatus(
+      `Exported GeoJSON: ${response.filePath.split(/[\\/]/).pop()} (${collection.features.length} feature${
+        collection.features.length === 1 ? '' : 's'
+      }).`
+    );
+  };
+
+  // Sidecar that turns the exported crop PNG into a spatially referenced image: it
+  // records the affine mapping from crop pixels back to stage micrometres.
+  const handleExportCropReference = async () => {
+    if (!window.lifApi?.exportFile) {
+      setStatus('Export not available.');
+      return;
+    }
+    if (!overviewSelection.rect) {
+      setErrorBanner('Draw a selection rectangle before exporting a crop reference.');
+      return;
+    }
+    const rect = normalizeRect(overviewSelection.rect);
+    if (rect.w <= 0 || rect.h <= 0) {
+      setErrorBanner('Selection rectangle has zero size.');
+      return;
+    }
+    const targetSize = overviewExport ?? overviewSelectionSizePx;
+    if (!targetSize) {
+      setErrorBanner('Load an overview image before exporting a crop reference.');
+      return;
+    }
+    setErrorBanner(null);
+    const width = Math.max(1, Math.round(targetSize.w));
+    const height = Math.max(1, Math.round(targetSize.h));
+    const micronsPerPixelX = rect.w / width;
+    const micronsPerPixelY = rect.h / height;
+    const layers = (['pre', 'post'] as const).map((key) => {
+      const state = overview[key];
+      const layerRect = getOverviewLayerRect(state);
+      return {
+        layer: key,
+        filePath: state.filePath,
+        shownInExport: key === 'pre' ? overview.showPre : overview.showPost,
+        imageWidthPx: state.bitmap?.width ?? null,
+        imageHeightPx: state.bitmap?.height ?? null,
+        alignment: {
+          offsetX: state.offsetX,
+          offsetY: state.offsetY,
+          scaleX: state.scaleX,
+          scaleY: state.scaleY
+        },
+        stageBoundsMicrons: layerRect
+          ? {
+              xMin: roundCoordinate(layerRect.x),
+              yMin: roundCoordinate(layerRect.y),
+              xMax: roundCoordinate(layerRect.x + layerRect.w),
+              yMax: roundCoordinate(layerRect.y + layerRect.h)
+            }
+          : null
+      };
+    });
+    const reference = {
+      application: 'LMDmapper',
+      version: packageJson.version,
+      exportedAt: new Date().toISOString(),
+      cryosection:
+        getCryosectionName(activeCryosection) || `Cryosection ${activeCryosection + 1}`,
+      stagePosition,
+      crop: {
+        imageWidthPx: width,
+        imageHeightPx: height,
+        micronsPerPixelX: roundCoordinate(micronsPerPixelX),
+        micronsPerPixelY: roundCoordinate(micronsPerPixelY),
+        stageBoundsMicrons: {
+          xMin: roundCoordinate(rect.x),
+          yMin: roundCoordinate(rect.y),
+          xMax: roundCoordinate(rect.x + rect.w),
+          yMax: roundCoordinate(rect.y + rect.h),
+          width: roundCoordinate(rect.w),
+          height: roundCoordinate(rect.h)
+        }
+      },
+      stageFromCropPixel: {
+        description:
+          'stageX = originXMicrons + pixelX * micronsPerPixelX; stageY = originYMicrons + pixelY * micronsPerPixelY',
+        originXMicrons: roundCoordinate(rect.x),
+        originYMicrons: roundCoordinate(rect.y),
+        micronsPerPixelX: roundCoordinate(micronsPerPixelX),
+        micronsPerPixelY: roundCoordinate(micronsPerPixelY)
+      },
+      layers
+    };
+    const cryoName = getCryosectionName(activeCryosection);
+    const baseName = safeFilename(cryoName || '', `Cryosection${activeCryosection + 1}`);
+    const response = await window.lifApi.exportFile({
+      data: JSON.stringify(reference, null, 2),
+      encoding: 'utf8',
+      defaultPath: `${baseName}_reference.json`,
+      filters: [{ name: 'JSON', extensions: ['json'] }]
+    });
+    if ('error' in response) {
+      setStatus(response.error);
+      return;
+    }
+    if ('canceled' in response) {
+      return;
+    }
+    setStatus(`Exported crop reference: ${response.filePath.split(/[\\/]/).pop()}`);
   };
 
   const openMetadataExportPopup = useCallback(() => {
@@ -17204,6 +17501,22 @@ export default function App(): JSX.Element {
                     </button>
                     <button type="button" className="secondary" onClick={handleExportCropCsv}>
                       Export CSV
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={handleExportCropReference}
+                      title="JSON sidecar mapping crop pixels back to stage micrometres"
+                    >
+                      Export crop reference
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={handleExportOverviewGeoJson}
+                      title="Contours and cut points as GeoJSON for QuPath, ImageJ, or napari"
+                    >
+                      Export GeoJSON
                     </button>
                   </div>
                 </div>
