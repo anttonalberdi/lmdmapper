@@ -1,4 +1,4 @@
-# LMDmapper (v1.5.0)
+# LMDmapper (v1.6.0)
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.20827562.svg)](https://doi.org/10.5281/zenodo.20827562)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -172,9 +172,9 @@ Larger synthetic files can be generated for testing and benchmarking:
 node scripts/generate-toy-lif.js --elements 96 --width 1024 --height 1024 --out big.lif
 ```
 
-## Limitations (v1.5.0)
+## Limitations (v1.6.0)
 - Only supports 2D RGB, 8-bit, interleaved data (C=3)
-- Elements with other formats are listed but show “Unsupported format (v1.5.0)”
+- Elements with other formats are listed but show “Unsupported format (v1.6.0)”
 - Spatial layout requires StageposX/StageposY metadata
 
 ## Contributing and License

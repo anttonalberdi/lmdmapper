@@ -1,8 +1,8 @@
 {
   "name": "lmdmapper",
-  "version": "1.5.0",
-  "buildDate": "2026-08-25",
-  "description": "LMDmapper - Leica .lif spatial visualization tool (v1.5.0)",
+  "version": "1.6.0",
+  "buildDate": "2026-12-07",
+  "description": "LMDmapper - Leica .lif spatial visualization tool (v1.6.0)",
   "author": "Antton Alberdi",
   "license": "MIT",
   "repository": {
