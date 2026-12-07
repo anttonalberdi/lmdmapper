@@ -28,7 +28,7 @@ For changes that touch `.lif` parsing, image loading, or session file handling,
 run `npm run benchmark` (or `npm run benchmark -- --quick`) before and after the
 change and note any large shift in the pull request. The script writes ~1.5 GB of
 temporary `.lif` files and removes them again unless `--keep` is passed; the
-committed results in `docs/benchmark.md` should be refreshed only together with
+committed results in `docs/reference/benchmark.md` should be refreshed only together with
 the machine description printed by the run.
 
 ## Large files and local data

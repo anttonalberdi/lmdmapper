@@ -37,3 +37,7 @@ manuscript/
 
 # TypeScript
 *.tsbuildinfo
+
+# Generated documentation demo data
+docs/scripts/.demo/
+docs/scripts/node_modules/

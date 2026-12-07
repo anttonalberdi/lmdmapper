@@ -136,6 +136,30 @@ state, including contour point lists, plate layouts, cryosection names, and
 per-well metadata. Anything the application knows can be recovered from these
 files without running the application.
 
+#### Plate assignment
+
+Each plate's `plateAssignments` entry records which cryosection fills which
+columns. Three layouts exist:
+
+| Layout | `split` | `custom` / `columnCryo` | Meaning |
+|---|---|---|---|
+| Whole plate | `false` | absent | all 12 columns belong to `segments[0].cryoIndex` |
+| Split 6+6 | `true` | absent | columns 1–6 use `segments[0].cryoIndex`, columns 7–12 use `segments[1].cryoIndex` |
+| Custom | `false` | `custom: true`, `columnCryo` | each column is assigned individually |
+
+In a custom layout `columnCryo` is an array of 12 entries, one per plate column
+in order, each a zero-based cryosection index (0–3) or `null` for an unassigned
+column. A cryosection may appear in non-adjacent columns, and wells in
+unassigned columns get no cryosection and no microsample code. `segments` then
+holds up to four entries indexed by cryosection index; each carries that
+cryosection's microsample numbering start (`positiveStart`, `negativeStart`),
+and the numbering continues across all of its columns on the plate.
+
+The `custom` and `columnCryo` keys are written only for custom layouts, so
+whole-plate and 6+6 sessions are saved exactly as in earlier versions. Older
+versions of LMDmapper ignore these keys and lose a custom column mapping when
+they open such a file.
+
 ## Image analysis
 
 ### QuPath

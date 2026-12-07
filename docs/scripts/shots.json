@@ -1,0 +1,1637 @@
+{
+  "viewport": {
+    "width": 1200,
+    "height": 800
+  },
+  "pages": [
+    {
+      "path": "index",
+      "title": "LMDmapper",
+      "sidebarGroup": null
+    },
+    {
+      "path": "guide/getting-started",
+      "title": "Getting started",
+      "sidebarGroup": "Guide"
+    },
+    {
+      "path": "guide/session-plates-cryosections",
+      "title": "Session, plates and cryosections",
+      "sidebarGroup": "Guide"
+    },
+    {
+      "path": "guide/design-sample-types",
+      "title": "Design and sample types",
+      "sidebarGroup": "Guide"
+    },
+    {
+      "path": "guide/collection-csv",
+      "title": "Collection CSV",
+      "sidebarGroup": "Guide"
+    },
+    {
+      "path": "guide/opening-lif-files",
+      "title": "Opening .lif files and Coordinates",
+      "sidebarGroup": "Guide"
+    },
+    {
+      "path": "guide/overview-alignment",
+      "title": "Overview alignment",
+      "sidebarGroup": "Guide"
+    },
+    {
+      "path": "guide/contours-cut-points",
+      "title": "Contours and cut points",
+      "sidebarGroup": "Guide"
+    },
+    {
+      "path": "guide/metadata",
+      "title": "Metadata",
+      "sidebarGroup": "Guide"
+    },
+    {
+      "path": "guide/keyword-library",
+      "title": "Keyword Library",
+      "sidebarGroup": "Guide"
+    },
+    {
+      "path": "guide/exports",
+      "title": "Exports",
+      "sidebarGroup": "Guide"
+    },
+    {
+      "path": "reference/interoperability",
+      "title": "Interoperability",
+      "sidebarGroup": "Reference"
+    },
+    {
+      "path": "reference/session-file-format",
+      "title": "Session file format",
+      "sidebarGroup": "Reference"
+    },
+    {
+      "path": "reference/benchmark",
+      "title": "Benchmark",
+      "sidebarGroup": "Reference"
+    },
+    {
+      "path": "reference/release-process",
+      "title": "Release process",
+      "sidebarGroup": "Reference"
+    }
+  ],
+  "shots": [
+    {
+      "id": "start-session-modal",
+      "page": "guide/getting-started",
+      "tab": "modal",
+      "kind": "full",
+      "intent": "Start session modal at launch with two users added (e.g. Ana, Ben) in the list and the Start session button enabled.",
+      "caption": "The Start session dialog asks who is working on the session.",
+      "alt": "Start session dialog with an 'Add user...' field, two listed users and a Start session button.",
+      "steps": [
+        {
+          "do": "fill",
+          "placeholder": "Add user...",
+          "value": "Ana"
+        },
+        {
+          "do": "click",
+          "name": "Add"
+        },
+        {
+          "do": "fill",
+          "placeholder": "Add user...",
+          "value": "Ben"
+        },
+        {
+          "do": "click",
+          "name": "Add"
+        },
+        {
+          "do": "wait",
+          "text": "Remove Ben",
+          "gone": false,
+          "selector": "[aria-label='Remove Ben']"
+        }
+      ],
+      "themes": [
+        "dark"
+      ]
+    },
+    {
+      "id": "app-tabs-overview",
+      "page": "guide/getting-started",
+      "tab": "project",
+      "kind": "full",
+      "intent": "Session tab right after starting a session, showing the full tab bar in order Session, Design, Metadata, Collection, Coordinates, Overview.",
+      "caption": "The six tabs follow the order of a typical experiment.",
+      "alt": "LMDmapper window with the tab bar Session, Design, Metadata, Collection, Coordinates and Overview.",
+      "steps": [
+        {
+          "do": "macro",
+          "name": "start"
+        },
+        {
+          "do": "wait",
+          "ms": 300
+        }
+      ],
+      "themes": [
+        "dark"
+      ]
+    },
+    {
+      "id": "session-cryosections",
+      "page": "guide/session-plates-cryosections",
+      "tab": "project",
+      "kind": "full",
+      "intent": "Session tab step '1. Cryosections' with count 3 selected, specimen IDs filled, distinct colours and stage positions 1, 2, 3.",
+      "caption": "Step 1 defines up to four cryosections, each with a specimen ID, colour and stage position.",
+      "alt": "Session tab step 1 with three cryosection rows, each with specimen ID, colour and stage position.",
+      "steps": [
+        {
+          "do": "fill",
+          "placeholder": "Add user...",
+          "value": "Demo User"
+        },
+        {
+          "do": "click",
+          "name": "Add"
+        },
+        {
+          "do": "click",
+          "name": "Start session"
+        },
+        {
+          "do": "wait",
+          "selector": ".tab-button.active"
+        },
+        {
+          "do": "ipc",
+          "channel": "lif:requestLoad",
+          "args": [
+            "{demo}/demo.lmd"
+          ]
+        },
+        {
+          "do": "wait",
+          "text": "Liver demo"
+        },
+        {
+          "do": "wait",
+          "selector": "input[value='Liver_A']"
+        }
+      ],
+      "themes": [
+        "dark"
+      ]
+    },
+    {
+      "id": "session-plates-whole",
+      "page": "guide/session-plates-cryosections",
+      "tab": "project",
+      "kind": "detail",
+      "intent": "Step '2. Plates' with 1 plate, Plate mode set to 'Whole plate', one cryosection assigned to the whole plate.",
+      "caption": "Whole plate mode assigns one cryosection to every well of a plate.",
+      "alt": "Plates step with the Whole plate mode selected and a single cryosection assigned.",
+      "steps": [
+        {
+          "do": "macro",
+          "name": "loadDemo"
+        },
+        {
+          "do": "click",
+          "name": "Whole plate",
+          "nth": 1
+        },
+        {
+          "do": "align",
+          "selector": ".project-plate-config-grid > :nth-child(2) .project-split-toggle",
+          "offset": 125
+        }
+      ],
+      "themes": [
+        "dark"
+      ],
+      "crop": {
+        "union": [
+          ".project-plate-config-grid > :nth-child(2) .project-split-toggle",
+          ".project-plate-config-grid > :nth-child(2) .project-plate-preview"
+        ]
+      },
+      "pad": 12
+    },
+    {
+      "id": "session-plates-split",
+      "page": "guide/session-plates-cryosections",
+      "tab": "project",
+      "kind": "detail",
+      "intent": "Step '2. Plates' with 1 plate in 'Split 6+6' mode, cryosection 1 on columns 1-6 and cryosection 2 on columns 7-12.",
+      "caption": "Split 6+6 divides a plate between two cryosections.",
+      "alt": "Plates step in Split 6+6 mode showing two halves with different cryosections.",
+      "steps": [
+        {
+          "do": "macro",
+          "name": "loadDemo"
+        },
+        {
+          "do": "align",
+          "selector": ".project-plate-config-grid > :nth-child(2) .project-split-toggle",
+          "offset": 125
+        }
+      ],
+      "themes": [
+        "dark"
+      ],
+      "crop": {
+        "union": [
+          ".project-plate-config-grid > :nth-child(2) .project-split-toggle",
+          ".project-plate-config-grid > :nth-child(2) .project-plate-preview"
+        ]
+      },
+      "pad": 12
+    },
+    {
+      "id": "session-plates-custom-painter",
+      "page": "guide/session-plates-cryosections",
+      "tab": "project",
+      "kind": "detail",
+      "intent": "Custom mode with the 'Paint columns' brush buttons visible and a layout painted: cryosection 1 in columns 1-4, 2 in 5-8, 3 in 9-12.",
+      "caption": "Custom mode paints each plate column with the cryosection chosen as the brush.",
+      "alt": "Custom plate mode with column brush buttons and twelve colour-coded column buttons.",
+      "steps": [
+        {
+          "do": "macro",
+          "name": "loadDemo"
+        },
+        {
+          "do": "align",
+          "selector": ".project-plate-config-grid",
+          "offset": 60
+        },
+        {
+          "do": "paint",
+          "brush": "Liver_A",
+          "columns": [
+            1,
+            2,
+            3,
+            4
+          ]
+        },
+        {
+          "do": "paint",
+          "brush": "Liver_B",
+          "columns": [
+            5,
+            6,
+            7,
+            8
+          ]
+        },
+        {
+          "do": "paint",
+          "brush": "Liver_C",
+          "columns": [
+            9,
+            10,
+            11,
+            12
+          ]
+        }
+      ],
+      "themes": [
+        "dark"
+      ],
+      "crop": {
+        "union": [
+          ".project-column-painter > span",
+          ".project-column-brushes",
+          ".project-column-strip"
+        ]
+      },
+      "pad": 14
+    },
+    {
+      "id": "session-plates-custom-nonadjacent",
+      "page": "guide/session-plates-cryosections",
+      "tab": "project",
+      "kind": "detail",
+      "intent": "Custom mode with a non-adjacent layout: cryosection 1 in columns 1-3, 2 in 4-8, 3 in 9-10, columns 11-12 unassigned (none).",
+      "caption": "Columns need not be adjacent or complete; unassigned columns stay empty.",
+      "alt": "Custom plate columns where columns 11 and 12 are unassigned and the rest use three cryosections.",
+      "steps": [
+        {
+          "do": "macro",
+          "name": "loadDemo"
+        },
+        {
+          "do": "align",
+          "selector": ".project-plate-config-grid",
+          "offset": 60
+        }
+      ],
+      "themes": [
+        "dark"
+      ],
+      "crop": {
+        "union": [
+          ".project-column-painter > span",
+          ".project-column-brushes",
+          ".project-column-strip"
+        ]
+      },
+      "pad": 14
+    },
+    {
+      "id": "session-two-plates",
+      "page": "guide/session-plates-cryosections",
+      "tab": "project",
+      "kind": "full",
+      "intent": "Plates count 2 with plate/batch IDs filled and the two plates in different modes (plate 1 Whole, plate 2 Custom).",
+      "caption": "Two plates can be configured independently.",
+      "alt": "Plates step with two plates, each with its own ID and mode.",
+      "steps": [
+        {
+          "do": "macro",
+          "name": "loadDemo"
+        },
+        {
+          "do": "click",
+          "name": "Whole plate",
+          "nth": 0
+        },
+        {
+          "do": "click",
+          "name": "Custom",
+          "nth": 1
+        },
+        {
+          "do": "align",
+          "selector": ".project-plate-config-grid",
+          "offset": 120
+        }
+      ],
+      "themes": [
+        "dark"
+      ]
+    },
+    {
+      "id": "design-sample-types",
+      "page": "guide/design-sample-types",
+      "tab": "design",
+      "kind": "full",
+      "intent": "Design tab with sample type buttons visible and several wells assigned types on a plate map.",
+      "caption": "Sample types are assigned to wells in the Design tab.",
+      "alt": "Design tab showing sample type buttons and a plate map with typed wells.",
+      "steps": [
+        {
+          "do": "fill",
+          "placeholder": "Add user...",
+          "value": "Demo User"
+        },
+        {
+          "do": "click",
+          "name": "Add"
+        },
+        {
+          "do": "click",
+          "name": "Start session"
+        },
+        {
+          "do": "wait",
+          "selector": ".tab-button.active"
+        },
+        {
+          "do": "ipc",
+          "channel": "lif:requestLoad",
+          "args": [
+            "{demo}/demo.lmd"
+          ]
+        },
+        {
+          "do": "wait",
+          "text": "Liver demo"
+        },
+        {
+          "do": "tab",
+          "name": "Design"
+        },
+        {
+          "do": "click",
+          "selector": "[aria-label='Expand plate']",
+          "nth": 0
+        },
+        {
+          "do": "dragWells",
+          "selector": ".plate-cell",
+          "from": 0,
+          "to": 7
+        },
+        {
+          "do": "click",
+          "name": "Positive control (X)"
+        },
+        {
+          "do": "dragWells",
+          "selector": ".plate-cell",
+          "from": 8,
+          "to": 15
+        },
+        {
+          "do": "click",
+          "name": "Membrane control (M)"
+        },
+        {
+          "do": "dragWells",
+          "selector": ".plate-cell",
+          "from": 88,
+          "to": 95
+        },
+        {
+          "do": "click",
+          "name": "Not used (N)"
+        }
+      ],
+      "themes": [
+        "dark"
+      ]
+    },
+    {
+      "id": "design-random-assignment",
+      "page": "guide/design-sample-types",
+      "tab": "design",
+      "kind": "detail",
+      "intent": "Design tab right after clicking 'Random assignment', with the resulting well pattern visible.",
+      "caption": "Random assignment distributes sample types across wells.",
+      "alt": "Plate map after random assignment with the Random assignment button highlighted.",
+      "steps": [
+        {
+          "do": "macro",
+          "name": "loadDemo"
+        },
+        {
+          "do": "tab",
+          "name": "Design"
+        },
+        {
+          "do": "click",
+          "selector": "[aria-label='Expand plate']",
+          "nth": 0
+        },
+        {
+          "do": "click",
+          "name": "Random assignment"
+        },
+        {
+          "do": "wait",
+          "ms": 300
+        }
+      ],
+      "themes": [
+        "dark"
+      ],
+      "crop": {
+        "x": 16,
+        "y": 117,
+        "width": 1168,
+        "height": 435
+      }
+    },
+    {
+      "id": "design-export-plate",
+      "page": "guide/design-sample-types",
+      "tab": "design",
+      "kind": "detail",
+      "intent": "Detail of the 'Export plate configuration as CSV' button below the plate map.",
+      "caption": "Export the plate configuration as CSV for downstream use.",
+      "alt": "Export plate configuration as CSV button under the plate map.",
+      "steps": [
+        {
+          "do": "macro",
+          "name": "loadDemo"
+        },
+        {
+          "do": "tab",
+          "name": "Design"
+        },
+        {
+          "do": "click",
+          "selector": "[aria-label='Expand plate']",
+          "nth": 0
+        }
+      ],
+      "themes": [
+        "dark"
+      ],
+      "crop": {
+        "union": [
+          ".plate-export-button",
+          ".plate-collapse-toggle"
+        ]
+      },
+      "pad": 14
+    },
+    {
+      "id": "collection-import-button",
+      "page": "guide/collection-csv",
+      "tab": "collection",
+      "kind": "full",
+      "intent": "Collection tab before import, empty, with the 'Import collection CSV' button prominent.",
+      "caption": "Collection data is loaded from a CSV file.",
+      "alt": "Empty Collection tab with an Import collection CSV button.",
+      "steps": [
+        {
+          "do": "macro",
+          "name": "loadSetup"
+        },
+        {
+          "do": "tab",
+          "name": "Collection"
+        },
+        {
+          "do": "click",
+          "selector": "[aria-label='Expand plate']",
+          "nth": 0
+        }
+      ],
+      "themes": [
+        "dark"
+      ]
+    },
+    {
+      "id": "collection-imported",
+      "page": "guide/collection-csv",
+      "tab": "collection",
+      "kind": "full",
+      "intent": "Collection tab after importing the demo collection CSV, table populated with the Area row visible.",
+      "caption": "After import the collection table lists each sample, including its Area.",
+      "alt": "Collection table populated from CSV with an Area row.",
+      "steps": [
+        {
+          "do": "macro",
+          "name": "loadSetup"
+        },
+        {
+          "do": "tab",
+          "name": "Collection"
+        },
+        {
+          "do": "stubOpen",
+          "paths": [
+            "{demo}/demo-collection.csv"
+          ]
+        },
+        {
+          "do": "click",
+          "name": "Import collection CSV"
+        },
+        {
+          "do": "click",
+          "selector": "[aria-label='Expand plate']",
+          "nth": 0
+        },
+        {
+          "do": "wait",
+          "selector": "input[value='1000']"
+        }
+      ],
+      "themes": [
+        "dark"
+      ]
+    },
+    {
+      "id": "coordinates-import",
+      "page": "guide/opening-lif-files",
+      "tab": "viewer",
+      "kind": "full",
+      "intent": "Coordinates tab after clicking 'Import LIF files' with demo .lif files loaded and listed, before calculation.",
+      "caption": "Start the Coordinates tab by importing one or more .lif files.",
+      "alt": "Coordinates tab with imported LIF files listed and Import LIF files and Import CSV file buttons.",
+      "steps": [
+        {
+          "do": "macro",
+          "name": "loadSetup"
+        },
+        {
+          "do": "macro",
+          "name": "importLif"
+        }
+      ],
+      "themes": [
+        "dark"
+      ]
+    },
+    {
+      "id": "coordinates-csv",
+      "page": "guide/opening-lif-files",
+      "tab": "viewer",
+      "kind": "detail",
+      "intent": "Detail of the toolbar showing 'Import CSV file' and 'Calculate coordinates' with a coordinates CSV imported.",
+      "caption": "A coordinates CSV can be imported alongside the images.",
+      "alt": "Toolbar with Import CSV file and Calculate coordinates buttons.",
+      "steps": [
+        {
+          "do": "macro",
+          "name": "coordsA"
+        }
+      ],
+      "themes": [
+        "dark"
+      ],
+      "crop": {
+        "x": 16,
+        "y": 215,
+        "width": 320,
+        "height": 435
+      }
+    },
+    {
+      "id": "coordinates-map",
+      "page": "guide/opening-lif-files",
+      "tab": "viewer",
+      "kind": "full",
+      "intent": "Coordinates tab after 'Calculate coordinates': canvas map showing positioned frames/images for all cryosections.",
+      "caption": "The canvas map shows every frame at its stage position.",
+      "alt": "Canvas map of calculated frame coordinates.",
+      "steps": [
+        {
+          "do": "macro",
+          "name": "loadDemo"
+        },
+        {
+          "do": "macro",
+          "name": "calcAll"
+        },
+        {
+          "do": "wait",
+          "ms": 500
+        }
+      ],
+      "themes": [
+        "dark"
+      ]
+    },
+    {
+      "id": "coordinates-frames",
+      "page": "guide/opening-lif-files",
+      "tab": "viewer",
+      "kind": "detail",
+      "intent": "Canvas map with 'Frame cut points' and 'Frame images' toggled on, cut points and image borders visible.",
+      "caption": "Toggle frame cut points and frame images to check placement.",
+      "alt": "Canvas map with frame cut points and frame image outlines displayed.",
+      "steps": [
+        {
+          "do": "macro",
+          "name": "loadDemo"
+        },
+        {
+          "do": "macro",
+          "name": "calcAll"
+        },
+        {
+          "do": "click",
+          "name": "Frame cut points"
+        },
+        {
+          "do": "wait",
+          "ms": 400
+        }
+      ],
+      "themes": [
+        "dark"
+      ],
+      "crop": "canvas",
+      "pad": 0
+    },
+    {
+      "id": "overview-load-images",
+      "page": "guide/overview-alignment",
+      "tab": "overview",
+      "kind": "full",
+      "intent": "Overview tab with 'Load pre-cut overview' and 'Load post-cut overview' both loaded and the pre-cut image shown.",
+      "caption": "Load a pre-cut and a post-cut overview image.",
+      "alt": "Overview tab with pre-cut and post-cut load buttons and a loaded overview image.",
+      "steps": [
+        {
+          "do": "macro",
+          "name": "overviewLoaded"
+        },
+        {
+          "do": "wheel",
+          "canvas": "overview",
+          "at": [
+            0.27,
+            0.42
+          ],
+          "dy": -200,
+          "times": 3
+        }
+      ],
+      "themes": [
+        "dark"
+      ]
+    },
+    {
+      "id": "overview-alignment",
+      "page": "guide/overview-alignment",
+      "tab": "overview",
+      "kind": "full",
+      "intent": "Overview tab with image alignment panel (Scale/Offset) visible and the overview overlaid on the coordinates map, aligned.",
+      "caption": "Adjust Scale and Offset until the overview matches the coordinates.",
+      "alt": "Overview image aligned to the map with Scale and Offset controls.",
+      "steps": [
+        {
+          "do": "macro",
+          "name": "overviewLoaded"
+        },
+        {
+          "do": "fill",
+          "selector": ".stepper-input",
+          "nth": 2,
+          "value": "650"
+        },
+        {
+          "do": "press",
+          "key": "Enter"
+        },
+        {
+          "do": "fill",
+          "selector": ".stepper-input",
+          "nth": 3,
+          "value": "-420"
+        },
+        {
+          "do": "press",
+          "key": "Enter"
+        },
+        {
+          "do": "wheel",
+          "canvas": "overview",
+          "at": [
+            0.27,
+            0.42
+          ],
+          "dy": -200,
+          "times": 3
+        }
+      ],
+      "themes": [
+        "dark"
+      ]
+    },
+    {
+      "id": "overview-alignment-controls",
+      "page": "guide/overview-alignment",
+      "tab": "overview",
+      "kind": "detail",
+      "intent": "Detail of the Scale and Offset inputs with non-default values.",
+      "caption": "Scale and Offset are set numerically.",
+      "alt": "Scale and Offset input fields with example values.",
+      "steps": [
+        {
+          "do": "macro",
+          "name": "overviewLoaded"
+        },
+        {
+          "do": "fill",
+          "selector": ".stepper-input",
+          "nth": 2,
+          "value": "650"
+        },
+        {
+          "do": "press",
+          "key": "Enter"
+        },
+        {
+          "do": "fill",
+          "selector": ".stepper-input",
+          "nth": 3,
+          "value": "-420"
+        },
+        {
+          "do": "press",
+          "key": "Enter"
+        },
+        {
+          "do": "wheel",
+          "canvas": "overview",
+          "at": [
+            0.27,
+            0.42
+          ],
+          "dy": -200,
+          "times": 3
+        }
+      ],
+      "themes": [
+        "dark"
+      ],
+      "crop": ".control-box:has(> button .control-title:text-is('Image alignment'))",
+      "pad": 10
+    },
+    {
+      "id": "overview-contour-drawing",
+      "page": "guide/contours-cut-points",
+      "tab": "overview",
+      "kind": "full",
+      "intent": "Overview tab with 'Finish contour' showing mid-drawing: a polygon contour partly drawn around a tissue region.",
+      "caption": "Click 'New contour', place points around the region, then 'Finish contour'.",
+      "alt": "Contour being drawn around a tissue region on the overview image.",
+      "steps": [
+        {
+          "do": "macro",
+          "name": "aligned"
+        },
+        {
+          "do": "click",
+          "name": "New contour"
+        },
+        {
+          "do": "clickCanvas",
+          "canvas": "overview",
+          "at": [
+            0.03,
+            0.56
+          ]
+        },
+        {
+          "do": "clickCanvas",
+          "canvas": "overview",
+          "at": [
+            0.12,
+            0.43
+          ]
+        },
+        {
+          "do": "clickCanvas",
+          "canvas": "overview",
+          "at": [
+            0.28,
+            0.4
+          ]
+        },
+        {
+          "do": "clickCanvas",
+          "canvas": "overview",
+          "at": [
+            0.45,
+            0.44
+          ]
+        },
+        {
+          "do": "clickCanvas",
+          "canvas": "overview",
+          "at": [
+            0.5,
+            0.57
+          ]
+        }
+      ],
+      "themes": [
+        "dark"
+      ]
+    },
+    {
+      "id": "overview-contour-finished",
+      "page": "guide/contours-cut-points",
+      "tab": "overview",
+      "kind": "detail",
+      "intent": "Overview with two finished contours and their cut points visible inside the tissue.",
+      "caption": "Finished contours produce cut points for the laser.",
+      "alt": "Two completed contours with cut points on the overview.",
+      "steps": [
+        {
+          "do": "macro",
+          "name": "twoContours"
+        }
+      ],
+      "themes": [
+        "dark"
+      ],
+      "crop": {
+        "x": 352,
+        "y": 240,
+        "width": 300,
+        "height": 300
+      },
+      "pad": 0
+    },
+    {
+      "id": "overview-crop-selection",
+      "page": "guide/contours-cut-points",
+      "tab": "overview",
+      "kind": "full",
+      "intent": "Overview with crop 'Selection' rectangle drawn and 'Compute crop' button visible.",
+      "caption": "Select a region and click 'Compute crop' to define a crop.",
+      "alt": "Crop selection rectangle on the overview with Compute crop button.",
+      "steps": [
+        {
+          "do": "macro",
+          "name": "twoContours"
+        },
+        {
+          "do": "macro",
+          "name": "crop"
+        }
+      ],
+      "themes": [
+        "dark"
+      ]
+    },
+    {
+      "id": "metadata-table",
+      "page": "guide/metadata",
+      "tab": "metadata",
+      "kind": "full",
+      "intent": "Metadata tab with populated table (demo data), search box empty, Columns and Filter buttons visible.",
+      "caption": "The Metadata tab collects all sample information in one table.",
+      "alt": "Metadata table with search, Columns, Filter and Export CSV controls.",
+      "steps": [
+        {
+          "do": "macro",
+          "name": "loadDemo"
+        },
+        {
+          "do": "macro",
+          "name": "calcAll"
+        },
+        {
+          "do": "tab",
+          "name": "Metadata"
+        },
+        {
+          "do": "wait",
+          "ms": 500
+        }
+      ],
+      "themes": [
+        "dark"
+      ]
+    },
+    {
+      "id": "metadata-filtered",
+      "page": "guide/metadata",
+      "tab": "metadata",
+      "kind": "detail",
+      "intent": "Metadata table with a search term typed and Filter applied, fewer rows visible.",
+      "caption": "Search and filter narrow the table to relevant samples.",
+      "alt": "Metadata table narrowed by search and filter.",
+      "steps": [
+        {
+          "do": "macro",
+          "name": "loadDemo"
+        },
+        {
+          "do": "macro",
+          "name": "calcAll"
+        },
+        {
+          "do": "tab",
+          "name": "Metadata"
+        },
+        {
+          "do": "fill",
+          "placeholder": "Search wells, plates...",
+          "value": "Liver_B"
+        },
+        {
+          "do": "click",
+          "name": "Filter"
+        },
+        {
+          "do": "click",
+          "text": "PLATE 2 - PL002"
+        },
+        {
+          "do": "wait",
+          "ms": 300
+        }
+      ],
+      "themes": [
+        "dark"
+      ],
+      "crop": {
+        "x": 16,
+        "y": 117,
+        "width": 1168,
+        "height": 600
+      }
+    },
+    {
+      "id": "metadata-columns",
+      "page": "guide/metadata",
+      "tab": "metadata",
+      "kind": "detail",
+      "intent": "Columns menu open listing column toggles.",
+      "caption": "Choose which columns to show and export.",
+      "alt": "Columns menu with column checkboxes.",
+      "steps": [
+        {
+          "do": "macro",
+          "name": "loadDemo"
+        },
+        {
+          "do": "macro",
+          "name": "calcAll"
+        },
+        {
+          "do": "tab",
+          "name": "Metadata"
+        },
+        {
+          "do": "click",
+          "name": "Columns"
+        },
+        {
+          "do": "wait",
+          "ms": 300
+        }
+      ],
+      "themes": [
+        "dark"
+      ],
+      "crop": {
+        "x": 16,
+        "y": 117,
+        "width": 1168,
+        "height": 600
+      }
+    },
+    {
+      "id": "exports-overview-buttons",
+      "page": "guide/exports",
+      "tab": "overview",
+      "kind": "detail",
+      "intent": "Overview export row showing 'Export image', 'Export CSV', 'Export crop reference' and 'Export GeoJSON' buttons enabled (contours and crop defined).",
+      "caption": "The Overview tab exports the image, CSV, crop reference and GeoJSON.",
+      "alt": "Row of four Overview export buttons.",
+      "steps": [
+        {
+          "do": "macro",
+          "name": "twoContours"
+        },
+        {
+          "do": "click",
+          "text": "4:3",
+          "exact": true
+        },
+        {
+          "do": "click",
+          "name": "Create crop box"
+        },
+        {
+          "do": "drag",
+          "canvas": "overview",
+          "from": [
+            0.01,
+            0.36
+          ],
+          "to": [
+            0.56,
+            0.77
+          ]
+        }
+      ],
+      "themes": [
+        "dark"
+      ],
+      "crop": {
+        "union": [
+          "button:has-text('Export image')",
+          "button:has-text('Export GeoJSON')"
+        ]
+      },
+      "pad": 14
+    },
+    {
+      "id": "exports-metadata-csv",
+      "page": "guide/exports",
+      "tab": "metadata",
+      "kind": "detail",
+      "intent": "Detail of the Metadata 'Export CSV' button.",
+      "caption": "Metadata exports as a CSV table.",
+      "alt": "Export CSV button in the Metadata tab.",
+      "steps": [
+        {
+          "do": "macro",
+          "name": "loadDemo"
+        },
+        {
+          "do": "macro",
+          "name": "calcAll"
+        },
+        {
+          "do": "tab",
+          "name": "Metadata"
+        }
+      ],
+      "themes": [
+        "dark"
+      ],
+      "crop": {
+        "union": [
+          "button.metadata-columns-button",
+          "button.metadata-export-button"
+        ]
+      },
+      "pad": 14
+    },
+    {
+      "id": "exports-plate-csv",
+      "page": "guide/exports",
+      "tab": "design",
+      "kind": "detail",
+      "intent": "Detail of the Design tab 'Export plate configuration as CSV' button.",
+      "caption": "The plate configuration exports from the Design tab.",
+      "alt": "Export plate configuration as CSV button in the Design tab.",
+      "steps": [
+        {
+          "do": "macro",
+          "name": "loadDemo"
+        },
+        {
+          "do": "tab",
+          "name": "Design"
+        },
+        {
+          "do": "click",
+          "selector": "[aria-label='Expand plate']",
+          "nth": 0
+        }
+      ],
+      "themes": [
+        "dark"
+      ],
+      "crop": {
+        "union": [
+          ".plate-export-button",
+          ".plate-collapse-toggle"
+        ]
+      },
+      "pad": 14
+    },
+    {
+      "id": "keyword-library",
+      "page": "guide/keyword-library",
+      "tab": "modal",
+      "kind": "full",
+      "intent": "Keyword Library window opened via the File menu, showing keyword list with default values.",
+      "caption": "The Keyword Library defines the vocabulary used in metadata.",
+      "alt": "Keyword Library dialog with a list of keywords and values.",
+      "steps": [
+        {
+          "do": "macro",
+          "name": "start"
+        },
+        {
+          "do": "ipc",
+          "channel": "lif:requestKeywordLibrary",
+          "args": []
+        },
+        {
+          "do": "wait",
+          "text": "Keyword replacements"
+        }
+      ],
+      "themes": [
+        "dark"
+      ]
+    }
+  ],
+  "macros": {
+    "start": [
+      {
+        "do": "fill",
+        "placeholder": "Add user...",
+        "value": "Demo User"
+      },
+      {
+        "do": "click",
+        "name": "Add"
+      },
+      {
+        "do": "click",
+        "name": "Start session"
+      },
+      {
+        "do": "wait",
+        "selector": ".tab-button.active"
+      }
+    ],
+    "loadDemo": [
+      {
+        "do": "macro",
+        "name": "start"
+      },
+      {
+        "do": "ipc",
+        "channel": "lif:requestLoad",
+        "args": [
+          "{demo}/demo.lmd"
+        ]
+      },
+      {
+        "do": "wait",
+        "text": "Liver demo"
+      },
+      {
+        "do": "wait",
+        "selector": "input[value='Liver_A']"
+      }
+    ],
+    "loadSetup": [
+      {
+        "do": "macro",
+        "name": "start"
+      },
+      {
+        "do": "ipc",
+        "channel": "lif:requestLoad",
+        "args": [
+          "{demo}/demo-setup.lmd"
+        ]
+      },
+      {
+        "do": "wait",
+        "text": "Liver demo"
+      },
+      {
+        "do": "wait",
+        "selector": "input[value='Liver_A']"
+      }
+    ],
+    "calcAll": [
+      {
+        "do": "tab",
+        "name": "Coordinates"
+      },
+      {
+        "do": "click",
+        "selector": ".cryo-selector-trigger",
+        "nth": 0
+      },
+      {
+        "do": "click",
+        "selector": ".cryo-selector-option",
+        "nth": 2
+      },
+      {
+        "do": "click",
+        "name": "Calculate coordinates"
+      },
+      {
+        "do": "wait",
+        "ms": 1000
+      },
+      {
+        "do": "click",
+        "selector": ".cryo-selector-trigger",
+        "nth": 0
+      },
+      {
+        "do": "click",
+        "selector": ".cryo-selector-option",
+        "nth": 1
+      },
+      {
+        "do": "click",
+        "name": "Calculate coordinates"
+      },
+      {
+        "do": "wait",
+        "ms": 1000
+      },
+      {
+        "do": "click",
+        "selector": ".cryo-selector-trigger",
+        "nth": 0
+      },
+      {
+        "do": "click",
+        "selector": ".cryo-selector-option",
+        "nth": 0
+      },
+      {
+        "do": "click",
+        "name": "Calculate coordinates"
+      },
+      {
+        "do": "wait",
+        "ms": 1000
+      }
+    ],
+    "importLif": [
+      {
+        "do": "tab",
+        "name": "Coordinates"
+      },
+      {
+        "do": "stubOpen",
+        "paths": [
+          "{demo}/demo.lif"
+        ]
+      },
+      {
+        "do": "click",
+        "name": "Import LIF files"
+      },
+      {
+        "do": "wait",
+        "text": "demo.lif"
+      },
+      {
+        "do": "wait",
+        "selector": ".thumb-progress",
+        "gone": true,
+        "timeout": 30000
+      },
+      {
+        "do": "wait",
+        "ms": 800
+      }
+    ],
+    "importCsv": [
+      {
+        "do": "stubOpen",
+        "paths": [
+          "{demo}/demo-coordinates.csv"
+        ]
+      },
+      {
+        "do": "click",
+        "name": "Import CSV file"
+      },
+      {
+        "do": "wait",
+        "text": "demo-coordinates.csv"
+      }
+    ],
+    "coordsA": [
+      {
+        "do": "macro",
+        "name": "loadSetup"
+      },
+      {
+        "do": "macro",
+        "name": "importLif"
+      },
+      {
+        "do": "macro",
+        "name": "importCsv"
+      },
+      {
+        "do": "click",
+        "name": "Calculate coordinates"
+      },
+      {
+        "do": "wait",
+        "text": "ready 72"
+      }
+    ],
+    "overviewLoaded": [
+      {
+        "do": "macro",
+        "name": "coordsA"
+      },
+      {
+        "do": "tab",
+        "name": "Overview"
+      },
+      {
+        "do": "stubOpen",
+        "paths": [
+          "{demo}/overview-post.png"
+        ]
+      },
+      {
+        "do": "click",
+        "name": "Load post-cut overview"
+      },
+      {
+        "do": "wait",
+        "ms": 1200
+      },
+      {
+        "do": "stubOpen",
+        "paths": [
+          "{demo}/overview-pre.png"
+        ]
+      },
+      {
+        "do": "click",
+        "name": "Load pre-cut overview"
+      },
+      {
+        "do": "wait",
+        "ms": 1200
+      },
+      {
+        "do": "click",
+        "text": "Cut images"
+      },
+      {
+        "do": "click",
+        "text": "Visibility",
+        "exact": true
+      }
+    ],
+    "aligned": [
+      {
+        "do": "macro",
+        "name": "overviewLoaded"
+      },
+      {
+        "do": "fill",
+        "selector": ".stepper-input",
+        "nth": 2,
+        "value": "650"
+      },
+      {
+        "do": "press",
+        "key": "Enter"
+      },
+      {
+        "do": "fill",
+        "selector": ".stepper-input",
+        "nth": 3,
+        "value": "-420"
+      },
+      {
+        "do": "press",
+        "key": "Enter"
+      },
+      {
+        "do": "wheel",
+        "canvas": "overview",
+        "at": [
+          0.27,
+          0.42
+        ],
+        "dy": -200,
+        "times": 3
+      },
+      {
+        "do": "click",
+        "text": "Image alignment",
+        "exact": true
+      }
+    ],
+    "twoContours": [
+      {
+        "do": "macro",
+        "name": "aligned"
+      },
+      {
+        "do": "click",
+        "name": "New contour"
+      },
+      {
+        "do": "clickCanvas",
+        "canvas": "overview",
+        "at": [
+          0.03,
+          0.56
+        ]
+      },
+      {
+        "do": "clickCanvas",
+        "canvas": "overview",
+        "at": [
+          0.12,
+          0.43
+        ]
+      },
+      {
+        "do": "clickCanvas",
+        "canvas": "overview",
+        "at": [
+          0.28,
+          0.4
+        ]
+      },
+      {
+        "do": "clickCanvas",
+        "canvas": "overview",
+        "at": [
+          0.45,
+          0.44
+        ]
+      },
+      {
+        "do": "clickCanvas",
+        "canvas": "overview",
+        "at": [
+          0.5,
+          0.57
+        ]
+      },
+      {
+        "do": "clickCanvas",
+        "canvas": "overview",
+        "at": [
+          0.45,
+          0.69
+        ]
+      },
+      {
+        "do": "clickCanvas",
+        "canvas": "overview",
+        "at": [
+          0.27,
+          0.73
+        ]
+      },
+      {
+        "do": "clickCanvas",
+        "canvas": "overview",
+        "at": [
+          0.1,
+          0.68
+        ]
+      },
+      {
+        "do": "click",
+        "name": "Finish contour"
+      },
+      {
+        "do": "click",
+        "name": "New contour"
+      },
+      {
+        "do": "clickCanvas",
+        "canvas": "overview",
+        "at": [
+          0.18,
+          0.52
+        ]
+      },
+      {
+        "do": "clickCanvas",
+        "canvas": "overview",
+        "at": [
+          0.3,
+          0.5
+        ]
+      },
+      {
+        "do": "clickCanvas",
+        "canvas": "overview",
+        "at": [
+          0.34,
+          0.6
+        ]
+      },
+      {
+        "do": "clickCanvas",
+        "canvas": "overview",
+        "at": [
+          0.22,
+          0.64
+        ]
+      },
+      {
+        "do": "click",
+        "name": "Finish contour"
+      },
+      {
+        "do": "click",
+        "selector": "label:has-text('Closed') input",
+        "nth": 0
+      },
+      {
+        "do": "click",
+        "selector": "label:has-text('Closed') input",
+        "nth": 1
+      }
+    ],
+    "crop": [
+      {
+        "do": "click",
+        "text": "4:3",
+        "exact": true
+      },
+      {
+        "do": "click",
+        "name": "Create crop box"
+      },
+      {
+        "do": "drag",
+        "canvas": "overview",
+        "from": [
+          0.01,
+          0.36
+        ],
+        "to": [
+          0.56,
+          0.77
+        ]
+      },
+      {
+        "do": "click",
+        "name": "Compute crop"
+      }
+    ]
+  }
+}

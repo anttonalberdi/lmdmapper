@@ -6,7 +6,7 @@ authors:
   - family-names: "Alberdi"
     given-names: "Antton"
 repository-code: "https://github.com/anttonalberdi/lmdmapper"
-url: "https://github.com/anttonalberdi/lmdmapper"
+url: "https://www.alberdilab.dk/lmdmapper/"
 doi: 10.5281/zenodo.20827562
 identifiers:
   - type: doi

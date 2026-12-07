@@ -1,4 +1,4 @@
-# Release with Zenodo
+# Release process
 
 Use this checklist when publishing a LMDmapper release that should include
 source code, built desktop artifacts, checksums, and a citable archive.
@@ -47,3 +47,27 @@ GitHub runners to avoid cross-architecture AppImage packaging problems.
    final submission.
 4. Keep the GitHub release notes and Zenodo description aligned so users can
    identify the correct artifact for their operating system and CPU.
+
+## Refreshing the documentation screenshots
+
+The screenshots on the documentation site are generated from a toy dataset,
+not captured by hand. After each release, regenerate them so they match the
+released interface:
+
+```bash
+cd docs/scripts && npm install && node make-demo-data.js && bash capture.sh
+```
+
+`docs/scripts/capture.sh` drives the application and writes the images to
+`docs/public/screens/`. A few things to know before you run it:
+
+- Pass `--only <id>` to `capture.sh` to regenerate a single shot instead of
+  the whole set.
+- Close any running LMDmapper first. The application is single-instance, so a
+  copy that is already open stops the capture from starting its own.
+- Review every changed image in both the dark and the light theme before you
+  commit.
+
+The documentation site deploys automatically from `main` through the Docs
+workflow. The repository's GitHub Pages source is set to GitHub Actions, so
+merging to `main` is all that is needed to publish.

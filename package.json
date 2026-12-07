@@ -12,7 +12,7 @@
   "bugs": {
     "url": "https://github.com/anttonalberdi/lmdmapper/issues"
   },
-  "homepage": "https://github.com/anttonalberdi/lmdmapper#readme",
+  "homepage": "https://www.alberdilab.dk/lmdmapper/",
   "main": "dist-electron/main/main.js",
   "type": "commonjs",
   "scripts": {

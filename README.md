@@ -2,6 +2,9 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.20827562.svg)](https://doi.org/10.5281/zenodo.20827562)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Docs](https://img.shields.io/badge/docs-alberdilab.dk-blue)](https://www.alberdilab.dk/lmdmapper/)
+
+**Documentation: https://www.alberdilab.dk/lmdmapper/**
 
 LMDmapper is an open-source desktop tool for curating Leica laser
 microdissection sessions. It links `.lif` image metadata, microscope CSV
@@ -39,6 +42,10 @@ For other releases, browse the [all-versions Zenodo record](https://doi.org/10.5
 - Parse and list image elements with metadata
 - View 2D RGB 8-bit images
 - Spatial layout canvas using stage positions
+- Assign cryosections to collection-plate columns as a whole plate, a 6+6 split,
+  or a custom per-column layout (for example cryosection 1 in columns 1–3,
+  cryosection 2 in columns 4–8, and cryosection 3 in columns 9–10; a cryosection
+  can also cover non-adjacent columns, and columns can be left unassigned)
 
 ## Interoperability
 Everything LMDmapper produces is meant to leave the application. Metadata and
@@ -52,7 +59,7 @@ The metadata CSV is keyed by microsample code, so it joins straight into
 as a spatial embedding.
 
 Coordinate systems, file layouts, and worked examples for each of these tools:
-[docs/interoperability.md](docs/interoperability.md).
+<https://www.alberdilab.dk/lmdmapper/reference/interoperability>.
 
 ## Performance
 Measured on an Apple M3 (8 cores, 16 GB RAM) with synthetic sessions. Listing
@@ -73,7 +80,7 @@ Saving and reloading a session with 960 cut points takes under 2 ms for a
 browsing thumbnails, and rises to roughly the size of the image when a
 full-resolution element is displayed.
 
-Full method, caveats, and known limits: [docs/benchmark.md](docs/benchmark.md).
+Full method, caveats, and known limits: [docs/reference/benchmark.md](docs/reference/benchmark.md).
 Reproduce with:
 
 ```bash
@@ -175,6 +182,11 @@ node scripts/generate-toy-lif.js --elements 96 --width 1024 --height 1024 --out 
 Contributions are welcome through GitHub issues and pull requests. See
 [CONTRIBUTING.md](CONTRIBUTING.md) for setup, validation, and large-file
 guidance.
+
+Documentation source: the documentation site is built from `docs/`. Preview it
+with `cd docs && npm install && npm run docs:dev`. Screenshots are regenerated
+with `bash docs/scripts/capture.sh` (see
+[docs/scripts/README.md](docs/scripts/README.md)).
 
 LMDmapper is released under the [MIT License](LICENSE). If you use it in
 research, please cite the archived release via its concept DOI
