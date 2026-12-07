@@ -1516,6 +1516,55 @@ body {
   flex-wrap: wrap;
 }
 
+.project-column-painter, .project-column-numbering {
+  display: grid;
+  gap: 10px;
+}
+
+.project-column-brushes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.project-column-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
+.project-column-strip {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.project-column-cell {
+  min-width: 0;
+  padding: 8px 0;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  border-radius: 4px;
+  color: #fff;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.project-column-cell:focus-visible, .project-column-brushes button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.project-column-numbering-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+
+
 .project-plate-preview {
   position: relative;
   border-radius: 14px;

@@ -453,7 +453,9 @@ type PlateSegmentAssignment = {
 };
 type PlateAssignment = {
   split: boolean;
-  segments: [PlateSegmentAssignment, PlateSegmentAssignment];
+  custom?: boolean;
+  columnCryo?: (number | null)[];
+  segments: PlateSegmentAssignment[];
 };
 type CsvCell = {
   size?: number;
@@ -1138,14 +1140,17 @@ const createPlateSegmentAssignment = (cryoIndex: number | null = null): PlateSeg
   negativeManual: false
 });
 
+const createPlateSegments = (): PlateSegmentAssignment[] =>
+  Array.from({ length: MAX_CRYOSECTIONS }, () => createPlateSegmentAssignment(null));
+
 const createPlateAssignments = (): PlateAssignment[] => [
   {
     split: false,
-    segments: [createPlateSegmentAssignment(null), createPlateSegmentAssignment(null)]
+    segments: createPlateSegments()
   },
   {
     split: false,
-    segments: [createPlateSegmentAssignment(null), createPlateSegmentAssignment(null)]
+    segments: createPlateSegments()
   }
 ];
 
@@ -1155,17 +1160,46 @@ const clonePlateAssignments = (assignments: PlateAssignment[]): PlateAssignment[
     if (!assignment) {
       return {
         split: false,
-        segments: [createPlateSegmentAssignment(null), createPlateSegmentAssignment(null)]
+        segments: createPlateSegments()
       };
     }
     return {
       split: assignment.split,
-      segments: assignment.segments.map((segment) => ({ ...segment })) as [
-        PlateSegmentAssignment,
-        PlateSegmentAssignment
-      ]
+      custom: assignment.custom,
+      columnCryo: assignment.columnCryo?.slice(),
+      segments: Array.from({ length: MAX_CRYOSECTIONS }, (_, index) =>
+        assignment.segments[index] ? { ...assignment.segments[index] } : createPlateSegmentAssignment(null)
+      )
     };
   });
+
+const normalizePlateAssignment = (
+  plate: Record<string, unknown>,
+  parseSegment: (raw: unknown) => PlateSegmentAssignment
+): PlateAssignment => {
+  const segmentsRaw = Array.isArray(plate.segments) ? plate.segments : [];
+  const custom = plate.custom === true && Array.isArray(plate.columnCryo);
+  return {
+    split: plate.split === true,
+    ...(custom ? {
+      custom: true,
+      columnCryo: PLATE_COLS.map((_, index) => {
+        const value = (plate.columnCryo as unknown[])[index];
+        return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < MAX_CRYOSECTIONS
+          ? value : null;
+      })
+    } : {}),
+    segments: Array.from({ length: MAX_CRYOSECTIONS }, (_, index) =>
+      index < 2 || index < segmentsRaw.length ? parseSegment(segmentsRaw[index]) : createPlateSegmentAssignment(null)
+    )
+  };
+};
+
+const serializePlateAssignment = (assignment: PlateAssignment): PlateAssignment => ({
+  split: assignment.split,
+  ...(assignment.custom ? { custom: true, columnCryo: assignment.columnCryo?.slice() } : {}),
+  segments: assignment.segments.slice(0, assignment.custom ? MAX_CRYOSECTIONS : 2)
+});
 
 const normalizeCryosectionCount = (value: unknown): 1 | 2 | 3 | 4 => {
   const numeric = typeof value === 'number' ? value : Number.parseInt(String(value ?? ''), 10);
@@ -1278,11 +1312,23 @@ const reconcileCsvSourceGroupIds = (
   return nextSourceGroupIdsByCryo;
 };
 
-const getPlateSegmentColumnBounds = (assignment: PlateAssignment, segmentIndex: 0 | 1) => {
-  const startCol = assignment.split && segmentIndex === 1 ? 6 : 0;
-  const endCol = assignment.split && segmentIndex === 0 ? 5 : 11;
-  return { startCol, endCol, width: endCol - startCol + 1 };
-};
+const getColumnCryo = (assignment: PlateAssignment, colIndex: number): number | null =>
+  assignment.custom
+    ? assignment.columnCryo?.[colIndex] ?? null
+    : assignment.segments[assignment.split && colIndex >= 6 ? 1 : 0]?.cryoIndex ?? null;
+
+const getColumnSegmentIndex = (assignment: PlateAssignment, colIndex: number): number | null =>
+  assignment.custom ? getColumnCryo(assignment, colIndex) : assignment.split && colIndex >= 6 ? 1 : 0;
+
+const getActiveSegmentIndexes = (assignment: PlateAssignment): number[] =>
+  assignment.custom
+    ? Array.from(new Set((assignment.columnCryo ?? []).filter((index): index is number => index !== null))).sort((a, b) => a - b)
+    : assignment.split ? [0, 1] : [0];
+
+const getSegmentColumns = (assignment: PlateAssignment, segmentIndex: number): number[] =>
+  PLATE_COLS.map((_, colIndex) => colIndex).filter(
+    (colIndex) => getColumnSegmentIndex(assignment, colIndex) === segmentIndex
+  );
 
 const buildCryoCsvTargets = (
   cryoIndex: number,
@@ -1309,44 +1355,34 @@ const buildCryoCsvTargets = (
     const assignment =
       assignments[plateIndex] ?? {
         split: false,
-        segments: [createPlateSegmentAssignment(null), createPlateSegmentAssignment(null)]
+        segments: createPlateSegments()
       };
-    const segmentIndexes: Array<0 | 1> = assignment.split ? [0, 1] : [0];
-    for (const segmentIndex of segmentIndexes) {
-      const segmentCryoIndex = assignment.segments[segmentIndex]?.cryoIndex;
+    for (let colIndex = 0; colIndex < PLATE_COLS.length; colIndex += 1) {
+      const segmentCryoIndex = getColumnCryo(assignment, colIndex);
       if (
         segmentCryoIndex === null ||
-        segmentCryoIndex === undefined ||
         segmentCryoIndex < 0 ||
         segmentCryoIndex >= MAX_CRYOSECTIONS
       ) {
         continue;
       }
-      const { startCol, endCol } = getPlateSegmentColumnBounds(assignment, segmentIndex);
       const sourceKey = buildSharedCsvSourceKey(
         csvFilesByCryo[segmentCryoIndex] ?? [],
         segmentCryoIndex,
         csvSourceGroupIdsByCryo[segmentCryoIndex]
       );
-      for (let colIndex = startCol; colIndex <= endCol; colIndex += 1) {
-        const enabledRows = PLATE_ROWS.map((_, rowIndex) => rowIndex).filter(
-          (rowIndex) => (designPlates[plateIndex]?.cells[rowIndex]?.[colIndex] ?? DEFAULT_SAMPLE) !== DISABLED_SAMPLE
-        );
-        if (enabledRows.length === 0) {
-          continue;
-        }
-        const sourceCol = nextSourceColByKey.get(sourceKey) ?? 0;
-        nextSourceColByKey.set(sourceKey, sourceCol + 1);
-        if (segmentCryoIndex !== cryoIndex) {
-          continue;
-        }
-        targets.push({
-          plateIndex,
-          colIndex,
-          sourceCol,
-          enabledRows
-        });
+      const enabledRows = PLATE_ROWS.map((_, rowIndex) => rowIndex).filter(
+        (rowIndex) => (designPlates[plateIndex]?.cells[rowIndex]?.[colIndex] ?? DEFAULT_SAMPLE) !== DISABLED_SAMPLE
+      );
+      if (enabledRows.length === 0) {
+        continue;
       }
+      const sourceCol = nextSourceColByKey.get(sourceKey) ?? 0;
+      nextSourceColByKey.set(sourceKey, sourceCol + 1);
+      if (segmentCryoIndex !== cryoIndex) {
+        continue;
+      }
+      targets.push({ plateIndex, colIndex, sourceCol, enabledRows });
     }
   }
 
@@ -1655,11 +1691,11 @@ const getCryosectionLabelForSample = (label: string, sample: SampleType): string
 const getLayoutPlateAssignment = (assignments: PlateAssignment[], plateIndex: number): PlateAssignment =>
   assignments[plateIndex] ?? {
     split: false,
-    segments: [createPlateSegmentAssignment(null), createPlateSegmentAssignment(null)]
+    segments: createPlateSegments()
   };
 
-const getLayoutSegmentIndexForColumn = (assignment: PlateAssignment, colIndex: number): 0 | 1 =>
-  assignment.split && colIndex >= 6 ? 1 : 0;
+const getLayoutSegmentIndexForColumn = (assignment: PlateAssignment, colIndex: number): number | null =>
+  getColumnSegmentIndex(assignment, colIndex);
 
 const getLayoutCryosectionName = (
   cryosections: CryosectionConfig[],
@@ -1687,14 +1723,13 @@ const buildEffectiveStartsForLayout = (
   return Array.from({ length: MAX_PLATES }, (_, plateIndex) => {
     const assignment = getLayoutPlateAssignment(plateAssignments, plateIndex);
     const plate = designPlates[plateIndex];
-    const starts = [DEFAULT_MICROSAMPLE_START, DEFAULT_MICROSAMPLE_START] as [number, number];
+    const starts = Array.from({ length: MAX_CRYOSECTIONS }, () => DEFAULT_MICROSAMPLE_START);
     if (plateIndex >= plateCount) {
       return starts;
     }
-    const segmentIndexes: Array<0 | 1> = assignment.split ? [0, 1] : [0];
-    for (const segmentIndex of segmentIndexes) {
+    for (const segmentIndex of getActiveSegmentIndexes(assignment)) {
       const segment = assignment.segments[segmentIndex];
-      const cryoIndex = segment?.cryoIndex;
+      const cryoIndex = assignment.custom ? segmentIndex : segment?.cryoIndex;
       const manualKey = mode === 'positive' ? 'positiveManual' : 'negativeManual';
       const startKey = mode === 'positive' ? 'positiveStart' : 'negativeStart';
       const current =
@@ -1716,12 +1751,11 @@ const buildEffectiveStartsForLayout = (
       ) {
         continue;
       }
-      const startCol = assignment.split && segmentIndex === 1 ? 6 : 0;
-      const endCol = assignment.split && segmentIndex === 0 ? 5 : 11;
+      const columns = getSegmentColumns(assignment, segmentIndex);
       if (mode === 'positive') {
         let positiveCount = 0;
         for (let rowIndex = 0; rowIndex < PLATE_ROWS.length; rowIndex += 1) {
-          for (let colIndex = startCol; colIndex <= endCol; colIndex += 1) {
+          for (const colIndex of columns) {
             if ((plate.cells[rowIndex]?.[colIndex] ?? DEFAULT_SAMPLE) === 'P') {
               positiveCount += 1;
             }
@@ -1735,7 +1769,7 @@ const buildEffectiveStartsForLayout = (
       let lysisCount = 0;
       let reactionCount = 0;
       for (let rowIndex = 0; rowIndex < PLATE_ROWS.length; rowIndex += 1) {
-        for (let colIndex = startCol; colIndex <= endCol; colIndex += 1) {
+        for (const colIndex of columns) {
           const sample = plate.cells[rowIndex]?.[colIndex] ?? DEFAULT_SAMPLE;
           if (sample === 'X') {
             positiveControlCount += 1;
@@ -1751,7 +1785,7 @@ const buildEffectiveStartsForLayout = (
       nextByCryo[cryoIndex] =
         current + Math.max(positiveControlCount, membraneCount, lysisCount, reactionCount);
     }
-    if (!assignment.split) {
+    if (!assignment.custom && !assignment.split) {
       starts[1] = starts[0];
     }
     return starts;
@@ -1796,19 +1830,19 @@ const buildMicrosampleCodeMapForLayout = (
         effectivePositiveStarts[plateIndex]?.[segmentIndex] ?? DEFAULT_MICROSAMPLE_START,
         effectiveNegativeStarts[plateIndex]?.[segmentIndex] ?? DEFAULT_MICROSAMPLE_START
       )
-    ) as [Record<SampleType, number>, Record<SampleType, number>];
+    );
   });
 
   designPlates.slice(0, plateCount).forEach((plate, plateIndex) => {
     const assignment = getLayoutPlateAssignment(plateAssignments, plateIndex);
     for (let colIndex = 0; colIndex < PLATE_COLS.length; colIndex += 1) {
       const segmentIndex = getLayoutSegmentIndexForColumn(assignment, colIndex);
-      const segment = assignment.segments[segmentIndex];
-      const label = getLayoutCryosectionName(cryosections, segment?.cryoIndex);
+      const cryoIndex = getColumnCryo(assignment, colIndex);
+      const label = getLayoutCryosectionName(cryosections, cryoIndex);
       for (let rowIndex = 0; rowIndex < PLATE_ROWS.length; rowIndex += 1) {
         const sample = plate.cells[rowIndex]?.[colIndex] ?? DEFAULT_SAMPLE;
         const key = `${plateIndex}-${rowIndex}-${colIndex}`;
-        if (sample === DISABLED_SAMPLE || segment?.cryoIndex === null || !label.trim()) {
+        if (sample === DISABLED_SAMPLE || segmentIndex === null || cryoIndex === null || !label.trim()) {
           map.set(key, '');
           continue;
         }
@@ -2400,7 +2434,6 @@ const normalizeWorkspaceSessionImport = (
               return null;
             }
             const plate = item as Record<string, unknown>;
-            const segmentsRaw = Array.isArray(plate.segments) ? plate.segments : [];
             const parseSegment = (segment: unknown): PlateSegmentAssignment => {
               const entry =
                 segment && typeof segment === 'object' ? (segment as Record<string, unknown>) : {};
@@ -2419,13 +2452,7 @@ const normalizeWorkspaceSessionImport = (
                 negativeManual: entry.negativeManual !== false
               };
             };
-            return {
-              split: plate.split === true,
-              segments: [
-                parseSegment(segmentsRaw[0]),
-                parseSegment(segmentsRaw[1])
-              ] as [PlateSegmentAssignment, PlateSegmentAssignment]
-            };
+            return normalizePlateAssignment(plate, parseSegment);
           })
           .filter((item): item is PlateAssignment => item !== null) as PlateAssignment[])
       : createPlateAssignments(),
@@ -3319,6 +3346,10 @@ export default function App(): JSX.Element {
   const [plateCount, setPlateCount] = useState<1 | 2>(2);
   const [plateBatchIds, setPlateBatchIds] = useState<[string, string]>(['', '']);
   const [plateAssignments, setPlateAssignments] = useState<PlateAssignment[]>(createPlateAssignments);
+  const [columnBrush, setColumnBrush] = useState<number | null>(0);
+  useEffect(() => {
+    setColumnBrush((brush) => brush !== null && brush >= cryosectionCount ? cryosectionCount - 1 : brush);
+  }, [cryosectionCount]);
   const [selectedProjectSegment, setSelectedProjectSegment] = useState<{
     plateIndex: number;
     segmentIndex: 0 | 1;
@@ -3789,32 +3820,30 @@ export default function App(): JSX.Element {
     (plateIndex: number): PlateAssignment =>
       plateAssignments[plateIndex] ?? {
         split: false,
-        segments: [createPlateSegmentAssignment(null), createPlateSegmentAssignment(null)]
+        segments: createPlateSegments()
       },
     [plateAssignments]
   );
   const isPlateSplit = useCallback(
-    (plateIndex: number) => getPlateAssignment(plateIndex).split,
+    (plateIndex: number) => !getPlateAssignment(plateIndex).custom && getPlateAssignment(plateIndex).split,
     [getPlateAssignment]
   );
   const getSegmentIndexForColumn = useCallback(
-    (plateIndex: number, colIndex: number): 0 | 1 =>
-      isPlateSplit(plateIndex) && colIndex >= 6 ? 1 : 0,
-    [isPlateSplit]
+    (plateIndex: number, colIndex: number): number | null =>
+      getColumnSegmentIndex(getPlateAssignment(plateIndex), colIndex),
+    [getPlateAssignment]
   );
   const getCellCryoIndex = useCallback(
     (plateIndex: number, colIndex: number) =>
-      getPlateAssignment(plateIndex).segments[getSegmentIndexForColumn(plateIndex, colIndex)]
-        ?.cryoIndex ?? null,
-    [getPlateAssignment, getSegmentIndexForColumn]
+      getColumnCryo(getPlateAssignment(plateIndex), colIndex),
+    [getPlateAssignment]
   );
   const configuredCryosectionIndexes = useMemo(() => {
     const result: number[] = [];
     for (let plateIndex = 0; plateIndex < plateCount; plateIndex += 1) {
       const assignment = getPlateAssignment(plateIndex);
-      const segmentIndexes: Array<0 | 1> = assignment.split ? [0, 1] : [0];
-      for (const segmentIndex of segmentIndexes) {
-        const cryoIndex = assignment.segments[segmentIndex]?.cryoIndex;
+      for (const segmentIndex of getActiveSegmentIndexes(assignment)) {
+        const cryoIndex = assignment.custom ? segmentIndex : assignment.segments[segmentIndex]?.cryoIndex;
         if (
           cryoIndex === null ||
           cryoIndex === undefined ||
@@ -3866,6 +3895,9 @@ export default function App(): JSX.Element {
   const projectType: ProjectType = useMemo(() => {
     const plate0 = getPlateAssignment(0);
     const plate1 = getPlateAssignment(1);
+    if (plate0.custom || (plateCount > 1 && plate1.custom)) {
+      return 'Flexible multi-cryosection';
+    }
     if (
       plateCount === 1 &&
       !plate0.split &&
@@ -3922,8 +3954,9 @@ export default function App(): JSX.Element {
     [cryosections]
   );
   const getPlateSegmentLabel = useCallback(
-    (plateIndex: number, segmentIndex: 0 | 1) =>
-      getCryosectionName(getPlateAssignment(plateIndex).segments[segmentIndex]?.cryoIndex),
+    (plateIndex: number, segmentIndex: number | null) =>
+      getCryosectionName(segmentIndex === null ? null : getPlateAssignment(plateIndex).custom
+        ? segmentIndex : getPlateAssignment(plateIndex).segments[segmentIndex]?.cryoIndex),
     [getCryosectionName, getPlateAssignment]
   );
   const getCryoCsvTargets = useCallback(
@@ -3977,11 +4010,10 @@ export default function App(): JSX.Element {
     return Array.from({ length: MAX_PLATES }, (_, plateIndex) => {
       const assignment = getPlateAssignment(plateIndex);
       const plate = designPlates[plateIndex];
-      const starts = [DEFAULT_MICROSAMPLE_START, DEFAULT_MICROSAMPLE_START] as [number, number];
-      const segmentIndexes: Array<0 | 1> = assignment.split ? [0, 1] : [0];
-      for (const segmentIndex of segmentIndexes) {
+      const starts = Array.from({ length: MAX_CRYOSECTIONS }, () => DEFAULT_MICROSAMPLE_START);
+      for (const segmentIndex of getActiveSegmentIndexes(assignment)) {
         const segment = assignment.segments[segmentIndex];
-        const cryoIndex = segment?.cryoIndex;
+        const cryoIndex = assignment.custom ? segmentIndex : segment?.cryoIndex;
         const current =
           cryoIndex !== null &&
           cryoIndex !== undefined &&
@@ -4001,11 +4033,10 @@ export default function App(): JSX.Element {
         ) {
           continue;
         }
-        const startCol = assignment.split && segmentIndex === 1 ? 6 : 0;
-        const endCol = assignment.split && segmentIndex === 0 ? 5 : 11;
+        const columns = getSegmentColumns(assignment, segmentIndex);
         let positiveCount = 0;
         for (let rowIndex = 0; rowIndex < PLATE_ROWS.length; rowIndex += 1) {
-          for (let colIndex = startCol; colIndex <= endCol; colIndex += 1) {
+          for (const colIndex of columns) {
             if ((plate.cells[rowIndex]?.[colIndex] ?? DEFAULT_SAMPLE) === 'P') {
               positiveCount += 1;
             }
@@ -4013,7 +4044,7 @@ export default function App(): JSX.Element {
         }
         nextByCryo[cryoIndex] = current + positiveCount;
       }
-      if (!assignment.split) {
+      if (!assignment.custom && !assignment.split) {
         starts[1] = starts[0];
       }
       return starts;
@@ -4024,11 +4055,10 @@ export default function App(): JSX.Element {
     return Array.from({ length: MAX_PLATES }, (_, plateIndex) => {
       const assignment = getPlateAssignment(plateIndex);
       const plate = designPlates[plateIndex];
-      const starts = [DEFAULT_MICROSAMPLE_START, DEFAULT_MICROSAMPLE_START] as [number, number];
-      const segmentIndexes: Array<0 | 1> = assignment.split ? [0, 1] : [0];
-      for (const segmentIndex of segmentIndexes) {
+      const starts = Array.from({ length: MAX_CRYOSECTIONS }, () => DEFAULT_MICROSAMPLE_START);
+      for (const segmentIndex of getActiveSegmentIndexes(assignment)) {
         const segment = assignment.segments[segmentIndex];
-        const cryoIndex = segment?.cryoIndex;
+        const cryoIndex = assignment.custom ? segmentIndex : segment?.cryoIndex;
         const current =
           cryoIndex !== null &&
           cryoIndex !== undefined &&
@@ -4048,14 +4078,13 @@ export default function App(): JSX.Element {
         ) {
           continue;
         }
-        const startCol = assignment.split && segmentIndex === 1 ? 6 : 0;
-        const endCol = assignment.split && segmentIndex === 0 ? 5 : 11;
+        const columns = getSegmentColumns(assignment, segmentIndex);
         let membraneCount = 0;
         let positiveControlCount = 0;
         let lysisCount = 0;
         let reactionCount = 0;
         for (let rowIndex = 0; rowIndex < PLATE_ROWS.length; rowIndex += 1) {
-          for (let colIndex = startCol; colIndex <= endCol; colIndex += 1) {
+          for (const colIndex of columns) {
             const sample = plate.cells[rowIndex]?.[colIndex] ?? DEFAULT_SAMPLE;
             if (sample === 'X') {
               positiveControlCount += 1;
@@ -4071,7 +4100,7 @@ export default function App(): JSX.Element {
         nextByCryo[cryoIndex] =
           current + Math.max(positiveControlCount, membraneCount, lysisCount, reactionCount);
       }
-      if (!assignment.split) {
+      if (!assignment.custom && !assignment.split) {
         starts[1] = starts[0];
       }
       return starts;
@@ -4568,18 +4597,53 @@ export default function App(): JSX.Element {
     });
   };
 
+  const legacyPlateCryoIndexes = useRef<Array<Array<number | null> | undefined>>([]);
+  const setPlateMode = (plateIndex: number, mode: 'whole' | 'split' | 'custom') => {
+    updatePlateAssignment(plateIndex, (assignment) => {
+      if (mode === 'custom') {
+        if (assignment.custom) return assignment;
+        legacyPlateCryoIndexes.current[plateIndex] = assignment.segments.slice(0, 2).map((segment) => segment.cryoIndex);
+        const columnCryo = PLATE_COLS.map((_, colIndex) => getColumnCryo(assignment, colIndex));
+        const segments = createPlateSegments();
+        assignment.segments.slice(0, 2).forEach((segment) => {
+          if (segment.cryoIndex !== null && segment.cryoIndex >= 0 && segment.cryoIndex < MAX_CRYOSECTIONS) {
+            segments[segment.cryoIndex] = { ...segment };
+          }
+        });
+        return { ...assignment, split: false, custom: true, columnCryo, segments };
+      }
+      if (assignment.custom) {
+        const legacy = legacyPlateCryoIndexes.current[plateIndex];
+        const indexes = legacy ?? [0, cryosectionCount > 1 ? 1 : null];
+        const segments = createPlateSegments();
+        indexes.forEach((cryoIndex, index) => {
+          segments[index] = cryoIndex !== null && assignment.segments[cryoIndex]
+            ? { ...assignment.segments[cryoIndex], cryoIndex }
+            : createPlateSegmentAssignment(cryoIndex);
+        });
+        assignment.segments = segments;
+      }
+      delete assignment.columnCryo;
+      return { ...assignment, custom: false, split: mode === 'split' };
+    });
+  };
+  const setColumnCryo = (plateIndex: number, colIndex: number, cryoIndex: number | null) => {
+    updatePlateAssignment(plateIndex, (assignment) => {
+      const columnCryo = PLATE_COLS.map((_, index) => index === colIndex ? cryoIndex : getColumnCryo(assignment, index));
+      return { ...assignment, columnCryo };
+    });
+  };
+
+
   const updatePlateSegmentAssignment = (
     plateIndex: number,
-    segmentIndex: 0 | 1,
+    segmentIndex: number,
     updater: (segment: PlateSegmentAssignment) => PlateSegmentAssignment
   ) => {
     updatePlateAssignment(plateIndex, (assignment) => {
       const next = {
         ...assignment,
-        segments: assignment.segments.map((segment) => ({ ...segment })) as [
-          PlateSegmentAssignment,
-          PlateSegmentAssignment
-        ]
+        segments: assignment.segments.map((segment) => ({ ...segment }))
       };
       next.segments[segmentIndex] = updater(next.segments[segmentIndex]);
       return next;
@@ -4620,7 +4684,7 @@ export default function App(): JSX.Element {
       let changed = false;
       const next = clonePlateAssignments(prev);
       for (let plateIndex = 0; plateIndex < MAX_PLATES; plateIndex += 1) {
-        for (const segmentIndex of [0, 1] as const) {
+        for (let segmentIndex = 0; segmentIndex < MAX_CRYOSECTIONS; segmentIndex += 1) {
           const segment = next[plateIndex].segments[segmentIndex];
           if (
             segment.cryoIndex !== null &&
@@ -4629,6 +4693,12 @@ export default function App(): JSX.Element {
             next[plateIndex].segments[segmentIndex] = { ...segment, cryoIndex: null };
             changed = true;
           }
+        }
+        if (next[plateIndex].columnCryo) {
+          next[plateIndex].columnCryo = next[plateIndex].columnCryo!.map((index) => {
+            if (index !== null && (index < 0 || index >= cryosectionCount)) { changed = true; return null; }
+            return index;
+          });
         }
       }
       return changed ? next : prev;
@@ -5094,23 +5164,20 @@ export default function App(): JSX.Element {
       } as Record<SampleType, number>);
     const counters = Array.from({ length: visiblePlateCount }, (_, plateIndex) => {
       const assignment = getPlateAssignment(plateIndex);
-      return assignment.segments.map((segment, segmentIndex) =>
+      return Array.from({ length: MAX_CRYOSECTIONS }, (_, segmentIndex) =>
         createCounters(
-          segment,
+          assignment.segments[segmentIndex],
           effectivePositiveStarts[plateIndex]?.[segmentIndex] ?? DEFAULT_MICROSAMPLE_START,
           effectiveNegativeStarts[plateIndex]?.[segmentIndex] ?? DEFAULT_MICROSAMPLE_START
         )
-      ) as [
-        Record<SampleType, number>,
-        Record<SampleType, number>
-      ];
+      );
     });
 
     designPlates.slice(0, visiblePlateCount).forEach((plate, plateIndex) => {
       for (let colIndex = 0; colIndex < PLATE_COLS.length; colIndex += 1) {
         const segmentIndex = getSegmentIndexForColumn(plateIndex, colIndex);
-        const assignment = getPlateAssignment(plateIndex).segments[segmentIndex];
-        const label = getCryosectionName(assignment.cryoIndex);
+        const cryoIndex = getCellCryoIndex(plateIndex, colIndex);
+        const label = getCryosectionName(cryoIndex);
 
         for (let rowIndex = 0; rowIndex < PLATE_ROWS.length; rowIndex += 1) {
           const sample = plate.cells[rowIndex]?.[colIndex] ?? DEFAULT_SAMPLE;
@@ -5118,7 +5185,7 @@ export default function App(): JSX.Element {
             map.set(`${plateIndex}-${rowIndex}-${colIndex}`, '');
             continue;
           }
-          if (assignment.cryoIndex === null || !label.trim()) {
+          if (segmentIndex === null || cryoIndex === null || !label.trim()) {
             map.set(`${plateIndex}-${rowIndex}-${colIndex}`, '');
             continue;
           }
@@ -5141,6 +5208,7 @@ export default function App(): JSX.Element {
     visiblePlateCount,
     getPlateAssignment,
     getSegmentIndexForColumn,
+    getCellCryoIndex,
     getCryosectionName,
     effectivePositiveStarts,
     effectiveNegativeStarts
@@ -5682,7 +5750,7 @@ export default function App(): JSX.Element {
   const metadataRows = useMemo(() => {
     return designPlates.slice(0, visiblePlateCount).flatMap((plate, plateIndex) =>
       PLATE_COLS.flatMap((col, colIndex) =>
-        PLATE_ROWS.map((row, rowIndex) => {
+        getPlateAssignment(plateIndex).custom && getCellCryoIndex(plateIndex, colIndex) === null ? [] : PLATE_ROWS.map((row, rowIndex) => {
           const sample = plate.cells[rowIndex]?.[colIndex] ?? DEFAULT_SAMPLE;
           const isDisabledSample = sample === DISABLED_SAMPLE;
           const segmentIndex = getSegmentIndexForColumn(plateIndex, colIndex);
@@ -5873,6 +5941,7 @@ export default function App(): JSX.Element {
     resolveElementForImages,
     visiblePlateCount,
     isPlateSplit,
+    getPlateAssignment,
     getPlateSegmentLabel,
     getSegmentIndexForColumn,
     getCellCryoIndex,
@@ -5915,8 +5984,7 @@ export default function App(): JSX.Element {
         }
         for (const row of session.metadataRows) {
           const assignment = session.plateAssignments[row.plateIndex];
-          const segmentIndex: 0 | 1 = assignment?.split === true && row.colIndex >= 6 ? 1 : 0;
-          const rowCryoIndex = assignment?.segments[segmentIndex]?.cryoIndex;
+          const rowCryoIndex = assignment ? getColumnCryo(assignment, row.colIndex) : null;
           const rowCryoName =
             rowCryoIndex === null || rowCryoIndex === undefined
               ? ''
@@ -6268,6 +6336,7 @@ export default function App(): JSX.Element {
         filePath?: string;
         plateCount: 1 | 2;
         plateAssignments: PlateAssignment[];
+        cryosectionNames: string[];
         designPlates: PlateConfig[];
         collectionPlates: CollectionCell[][][];
         collectionPlateNotes: [string, string];
@@ -6284,6 +6353,7 @@ export default function App(): JSX.Element {
         filePath: workspacePrimaryFilePath ?? lastSavedPath ?? undefined,
         plateCount: visiblePlateCount,
         plateAssignments,
+        cryosectionNames: cryosections.map((cryo) => cryo.name),
         designPlates,
         collectionPlates,
         collectionPlateNotes,
@@ -6298,6 +6368,7 @@ export default function App(): JSX.Element {
         filePath: session.filePath,
         plateCount: session.plateCount,
         plateAssignments: session.plateAssignments,
+        cryosectionNames: session.cryosectionNames,
         designPlates: session.designPlates,
         collectionPlates: session.collectionPlates,
         collectionPlateNotes: session.collectionPlateNotes,
@@ -6307,6 +6378,7 @@ export default function App(): JSX.Element {
       }))
     ];
   }, [
+    cryosections,
     collectionColumnAreas,
     collectionMetadata,
     collectionPlateNotes,
@@ -8570,8 +8642,14 @@ export default function App(): JSX.Element {
     const leftCryosection = getPlateSegmentLabel(plateIndex, 0);
     const rightCryosection = split ? getPlateSegmentLabel(plateIndex, 1) : leftCryosection;
     lines.push([keywordLabel('plate'), plate.label || formatLocalPlateLabel(plateIndex, '')].map(csvEscape).join(','));
-    lines.push([`${keywordLabel('cryosection')} left`, leftCryosection].map(csvEscape).join(','));
-    lines.push([`${keywordLabel('cryosection')} right`, rightCryosection].map(csvEscape).join(','));
+    if (getPlateAssignment(plateIndex).custom) {
+      PLATE_COLS.forEach((col, colIndex) => {
+        lines.push([`${keywordLabel('cryosection')} ${col}`, getCryosectionName(getCellCryoIndex(plateIndex, colIndex))].map(csvEscape).join(','));
+      });
+    } else {
+      lines.push([`${keywordLabel('cryosection')} left`, leftCryosection].map(csvEscape).join(','));
+      lines.push([`${keywordLabel('cryosection')} right`, rightCryosection].map(csvEscape).join(','));
+    }
     lines.push([keywordLabel('notes'), plate.notes].map(csvEscape).join(','));
     lines.push('');
     lines.push(
@@ -8694,7 +8772,7 @@ export default function App(): JSX.Element {
         plateCount,
         cryosections,
         plateBatchIds,
-        plateAssignments,
+        plateAssignments: plateAssignments.map(serializePlateAssignment),
         type: projectType
       },
       cryosectionData: createCryoStateArray((index) => ({
@@ -8818,7 +8896,10 @@ export default function App(): JSX.Element {
           color: workspacePrimaryColor,
           filePath: workspacePrimaryFilePath ?? undefined
         },
-        imports: workspaceImports,
+        imports: workspaceImports.map((session) => ({
+          ...session,
+          plateAssignments: session.plateAssignments.map(serializePlateAssignment)
+        })),
         sessionVisibility: workspaceSessionVisibility
       }
     }),
@@ -9015,14 +9096,7 @@ export default function App(): JSX.Element {
               typeof projectRecord.plateAssignments[plateIndex] === 'object'
                 ? (projectRecord.plateAssignments[plateIndex] as Record<string, unknown>)
                 : {};
-            const segmentsRaw = Array.isArray(rawPlate.segments) ? rawPlate.segments : [];
-            return {
-              split: rawPlate.split === true,
-              segments: [
-                normalizeSegment(segmentsRaw[0]),
-                normalizeSegment(segmentsRaw[1])
-              ] as [PlateSegmentAssignment, PlateSegmentAssignment]
-            };
+            return normalizePlateAssignment(rawPlate, normalizeSegment);
           });
         }
         if (loadedProjectType === 'One plate one cryosection') {
@@ -9042,7 +9116,7 @@ export default function App(): JSX.Element {
             },
             {
               split: false,
-              segments: [createPlateSegmentAssignment(null), createPlateSegmentAssignment(null)]
+              segments: createPlateSegments()
             }
           ];
         }
@@ -9087,6 +9161,7 @@ export default function App(): JSX.Element {
           }
         ];
       })();
+      const paddedPlateAssignments = clonePlateAssignments(nextPlateAssignments);
 
       const platesRaw = Array.isArray(record.designPlates) ? record.designPlates : [];
       const normalizedPlates = [
@@ -9116,7 +9191,7 @@ export default function App(): JSX.Element {
         nextPlateCount,
         nextCryosections,
         designPlates,
-        nextPlateAssignments
+        paddedPlateAssignments
       );
       const rawCodeOverrides =
         record.metadataCodeOverrides && typeof record.metadataCodeOverrides === 'object'
@@ -9223,9 +9298,8 @@ export default function App(): JSX.Element {
       for (let plateIndex = 0; plateIndex < nextPlateCount; plateIndex += 1) {
         for (let rowIndex = 0; rowIndex < PLATE_ROWS.length; rowIndex += 1) {
           for (let colIndex = 0; colIndex < PLATE_COLS.length; colIndex += 1) {
-            const plateAssignment = nextPlateAssignments[plateIndex];
-            const segmentIndex = plateAssignment?.split === true && colIndex >= 6 ? 1 : 0;
-            const cryoIndex = plateAssignment?.segments[segmentIndex]?.cryoIndex ?? null;
+            const plateAssignment: PlateAssignment | undefined = paddedPlateAssignments[plateIndex];
+            const cryoIndex = plateAssignment ? getColumnCryo(plateAssignment, colIndex) : null;
             if (cryoIndex === null || cryoIndex === undefined) {
               sessionMergedCsvPlates[plateIndex][rowIndex][colIndex] = {};
               continue;
@@ -9301,16 +9375,18 @@ export default function App(): JSX.Element {
       for (let plateIndex = 0; plateIndex < nextPlateCount; plateIndex += 1) {
         for (let rowIndex = 0; rowIndex < PLATE_ROWS.length; rowIndex += 1) {
           for (let colIndex = 0; colIndex < PLATE_COLS.length; colIndex += 1) {
-            const plateAssignment = nextPlateAssignments[plateIndex];
-            const segmentIndex = plateAssignment?.split === true && colIndex >= 6 ? 1 : 0;
+            const plateAssignment: PlateAssignment | undefined = paddedPlateAssignments[plateIndex];
+            const segmentIndex = plateAssignment ? getColumnSegmentIndex(plateAssignment, colIndex) : null;
+            if (plateAssignment?.custom && segmentIndex === null) continue;
             const sample = designPlates[plateIndex]?.cells[rowIndex]?.[colIndex] ?? DEFAULT_SAMPLE;
             const cell = sessionMergedCsvPlates[plateIndex]?.[rowIndex]?.[colIndex] ?? {};
             const cryoIndex =
               cell.cryoIndex ??
-              plateAssignment?.segments[segmentIndex]?.cryoIndex ??
+              (plateAssignment ? getColumnCryo(plateAssignment, colIndex) : null) ??
               0;
-            const halfLabelBase =
-              segmentIndex === 0
+            const halfLabelBase = plateAssignment?.custom
+              ? nextCryosections[getColumnCryo(plateAssignment, colIndex) ?? -1]?.name ?? ''
+              : segmentIndex === 0
                 ? designPlates[plateIndex]?.leftName || ''
                 : designPlates[plateIndex]?.rightName || '';
             const collection = collectionPlates[plateIndex]?.[rowIndex]?.[colIndex] ?? {
@@ -9412,7 +9488,7 @@ export default function App(): JSX.Element {
         label: projectName,
         color,
         plateCount: nextPlateCount,
-        plateAssignments: nextPlateAssignments,
+        plateAssignments: paddedPlateAssignments,
         designPlates,
         collectionPlates,
         collectionPlateNotes,
@@ -9971,14 +10047,7 @@ export default function App(): JSX.Element {
             typeof projectRecord.plateAssignments[plateIndex] === 'object'
               ? (projectRecord.plateAssignments[plateIndex] as Record<string, unknown>)
               : {};
-          const segmentsRaw = Array.isArray(rawPlate.segments) ? rawPlate.segments : [];
-          return {
-            split: rawPlate.split === true,
-            segments: [
-              normalizeSegment(segmentsRaw[0]),
-              normalizeSegment(segmentsRaw[1])
-            ] as [PlateSegmentAssignment, PlateSegmentAssignment]
-          };
+          return normalizePlateAssignment(rawPlate, normalizeSegment);
         });
       }
       if (loadedProjectType === 'One plate one cryosection') {
@@ -9998,7 +10067,7 @@ export default function App(): JSX.Element {
           },
           {
             split: false,
-            segments: [createPlateSegmentAssignment(null), createPlateSegmentAssignment(null)]
+            segments: createPlateSegments()
           }
         ];
       }
@@ -10043,7 +10112,7 @@ export default function App(): JSX.Element {
         }
       ];
     })();
-    setPlateAssignments(nextPlateAssignments);
+    setPlateAssignments(clonePlateAssignments(nextPlateAssignments));
 
     const sharedCsvRepairFlags = createCryoStateArray(() => false);
     if (!loadedVersion || isVersionAtMost(loadedVersion, '1.2.1')) {
@@ -10641,12 +10710,10 @@ export default function App(): JSX.Element {
           return plate;
         }
         const nextCells = createPlateCells();
-        const halfRanges = isPlateSplit(plateIndex)
-          ? [
-              { startCol: 0, endCol: 5 },
-              { startCol: 6, endCol: 11 }
-            ]
-          : [{ startCol: 0, endCol: 11 }];
+        const assignment = getPlateAssignment(plateIndex);
+        const halfRanges = getActiveSegmentIndexes(assignment).map((segmentIndex) => getSegmentColumns(assignment, segmentIndex));
+        const unassignedColumns = PLATE_COLS.map((_, colIndex) => colIndex).filter((colIndex) => getColumnSegmentIndex(assignment, colIndex) === null);
+        if (unassignedColumns.length) halfRanges.push(unassignedColumns);
         const forcedRRow = sustainability
           ? Math.floor(Math.random() * PLATE_ROWS.length)
           : null;
@@ -10655,7 +10722,7 @@ export default function App(): JSX.Element {
           const positions: Array<[number, number]> = [];
           const controlsPerColumn = new Map<number, number>();
           for (let rowIndex = 0; rowIndex < PLATE_ROWS.length; rowIndex += 1) {
-            for (let colIndex = range.startCol; colIndex <= range.endCol; colIndex += 1) {
+            for (const colIndex of range) {
               positions.push([rowIndex, colIndex]);
               if (!controlsPerColumn.has(colIndex)) {
                 controlsPerColumn.set(colIndex, 0);
@@ -14140,7 +14207,7 @@ export default function App(): JSX.Element {
                     if (!plate) {
                       return null;
                     }
-                    const isSplit = session.plateAssignments[plateIndex]?.split === true;
+                    const isSplit = !session.plateAssignments[plateIndex]?.custom && session.plateAssignments[plateIndex]?.split === true;
                     const counts = sampleCounts(plate);
                     return (
                       <div key={`workspace-design-plate-${session.id}-${plateIndex}`} className="plate-card">
@@ -14164,7 +14231,11 @@ export default function App(): JSX.Element {
                             <thead>
                               <tr>
                                 <th className="corner" />
-                                {!isSplit ? (
+                                {session.plateAssignments[plateIndex]?.custom ? (
+                                  PLATE_COLS.map((col, colIndex) => (
+                                    <th key={`cryo-${col}`}><div className="plate-header-label">{session.cryosectionNames[getColumnCryo(session.plateAssignments[plateIndex], colIndex) ?? -1] || `Unassigned ${keywordLabelLower('cryosection')}`}</div></th>
+                                  ))
+                                ) : !isSplit ? (
                                   <th colSpan={12}>
                                     <div className="plate-header-label">
                                       {plate.leftName || `Unassigned ${keywordLabelLower('cryosection')}`}
@@ -14305,7 +14376,7 @@ export default function App(): JSX.Element {
                     if (!plate) {
                       return null;
                     }
-                    const isSplit = session.plateAssignments[plateIndex]?.split === true;
+                    const isSplit = !session.plateAssignments[plateIndex]?.custom && session.plateAssignments[plateIndex]?.split === true;
                     const counts = sampleCounts(plate);
                     return (
                       <div key={`workspace-collection-plate-${session.id}-${plateIndex}`} className="plate-card">
@@ -14329,7 +14400,11 @@ export default function App(): JSX.Element {
                             <thead>
                               <tr>
                                 <th className="corner" />
-                                {!isSplit ? (
+                                {session.plateAssignments[plateIndex]?.custom ? (
+                                  PLATE_COLS.map((col, colIndex) => (
+                                    <th key={`cryo-${col}`}><div className="plate-header-label">{session.cryosectionNames[getColumnCryo(session.plateAssignments[plateIndex], colIndex) ?? -1] || `Unassigned ${keywordLabelLower('cryosection')}`}</div></th>
+                                  ))
+                                ) : !isSplit ? (
                                   <th colSpan={12}>
                                     <div className="plate-header-label">
                                       {plate.leftName || `Unassigned ${keywordLabelLower('cryosection')}`}
@@ -14907,7 +14982,7 @@ export default function App(): JSX.Element {
                   <div className="project-step-head">
                     <div className="project-step-title">2. {keywordPlural('plate')}</div>
                     <div className="project-step-note">
-                      Select how many 96-{keywordLabelLower('well')} {keywordPlural('plate').toLowerCase()} are needed, then assign {keywordPlural('cryosection').toLowerCase()} to full {keywordPlural('plate').toLowerCase()} or half-{keywordPlural('plate').toLowerCase()}.
+                      Select how many 96-{keywordLabelLower('well')} {keywordPlural('plate').toLowerCase()} are needed, then assign {keywordPlural('cryosection').toLowerCase()} to full {keywordPlural('plate').toLowerCase()} or half-{keywordPlural('plate').toLowerCase()}, or paint columns in Custom mode.
                     </div>
                   </div>
                   <div className="project-count-buttons">
@@ -14974,36 +15049,92 @@ export default function App(): JSX.Element {
                                 }
                               />
                             </label>
-                            <div className="project-split-toggle">
-                              <button
-                                type="button"
-                                className={`count-button ${!assignment.split ? 'active' : ''}`}
-                                onClick={() =>
-                                  updatePlateAssignment(plateIndex, (current) => ({
-                                    ...current,
-                                    split: false
-                                  }))
-                                }
-                              >
-                                Whole plate
-                              </button>
-                              <button
-                                type="button"
-                                className={`count-button ${assignment.split ? 'active' : ''}`}
-                                onClick={() =>
-                                  updatePlateAssignment(plateIndex, (current) => ({
-                                    ...current,
-                                    split: true
-                                  }))
-                                }
-                              >
-                                Split 6+6
-                              </button>
+                            <div className="project-split-toggle" aria-label="Plate mode">
+                              {(['whole', 'split', 'custom'] as const).map((mode) => (
+                                <button
+                                  key={mode}
+                                  type="button"
+                                  className={`count-button ${(assignment.custom ? mode === 'custom' : mode === (assignment.split ? 'split' : 'whole')) ? 'active' : ''}`}
+                                  aria-pressed={assignment.custom ? mode === 'custom' : mode === (assignment.split ? 'split' : 'whole')}
+                                  disabled={designInteractionLocked}
+                                  onClick={() => setPlateMode(plateIndex, mode)}
+                                >
+                                  {mode === 'whole' ? 'Whole plate' : mode === 'split' ? 'Split 6+6' : 'Custom'}
+                                </button>
+                              ))}
                             </div>
                           </div>
 
-                          <div className={`project-plate-preview ${assignment.split ? 'split' : 'full'}`}>
-                            {activeSegment !== null ? (
+                          {assignment.custom ? (
+                            <div className="project-column-painter">
+                              <span>Paint columns</span>
+                              <div className="project-column-brushes" aria-label="Column brush">
+                                {[null, ...Array.from({ length: cryosectionCount }, (_, index) => index)].map((cryoIndex) => (
+                                  <button
+                                    key={cryoIndex === null ? 'none' : cryoIndex}
+                                    type="button"
+                                    className={`count-button ${columnBrush === cryoIndex ? 'active' : ''}`}
+                                    aria-pressed={columnBrush === cryoIndex}
+                                    disabled={designInteractionLocked}
+                                    onClick={() => setColumnBrush(cryoIndex)}
+                                  >
+                                    <span className="project-column-swatch" style={{ backgroundColor: cryoIndex === null ? 'rgba(148, 163, 184, 0.26)' : getCryosectionColor(cryoIndex) }} />
+                                    {cryoIndex === null ? 'None' : getCryosectionName(cryoIndex) || `${keywordLabel('cryosection')} ${cryoIndex + 1}`}
+                                  </button>
+                                ))}
+                              </div>
+                              <div className="project-column-strip" aria-label="Paint plate columns">
+                                {PLATE_COLS.map((_, colIndex) => {
+                                  const cryoIndex = getColumnCryo(assignment, colIndex);
+                                  const paint = () => setColumnCryo(plateIndex, colIndex, columnBrush !== null && columnBrush >= cryosectionCount ? cryosectionCount - 1 : columnBrush);
+                                  return (
+                                    <button
+                                      key={colIndex}
+                                      type="button"
+                                      className="project-column-cell"
+                                      style={{ backgroundColor: cryoIndex === null ? 'rgba(148, 163, 184, 0.26)' : getCryosectionColor(cryoIndex) }}
+                                      aria-label={`Column ${colIndex + 1}: ${cryoIndex === null ? 'None' : getCryosectionName(cryoIndex) || `${keywordLabel('cryosection')} ${cryoIndex + 1}`}`}
+                                      disabled={designInteractionLocked}
+                                      onClick={(event) => { if (event.detail === 0) paint(); }}
+                                      onPointerDown={(event) => { if (event.button === 0) paint(); }}
+                                      onPointerEnter={(event) => { if (event.buttons === 1 && !designInteractionLocked) paint(); }}
+                                    >
+                                      {colIndex + 1}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                              <div className="project-column-numbering">
+                                <span>Numbering continues across the columns of each cryosection.</span>
+                                {getActiveSegmentIndexes(assignment).filter((index) => index < cryosectionCount).map((segmentIndex) => (
+                                  <div className="project-column-numbering-row" key={segmentIndex}>
+                                    <span>{getCryosectionName(segmentIndex) || `${keywordLabel('cryosection')} ${segmentIndex + 1}`}</span>
+                                    {(['positive', 'negative'] as const).map((kind) => (
+                                      <label className="form-field" key={kind}>
+                                        <span>{kind === 'positive' ? 'Positive' : 'Negative'}</span>
+                                        <input
+                                          type="text"
+                                          disabled={designInteractionLocked}
+                                          value={String((kind === 'positive' ? effectivePositiveStarts : effectiveNegativeStarts)[plateIndex]?.[segmentIndex] ?? assignment.segments[segmentIndex]?.[kind === 'positive' ? 'positiveStart' : 'negativeStart'] ?? DEFAULT_MICROSAMPLE_START)}
+                                          onChange={(event) => {
+                                            const digits = event.target.value.replace(/\D/g, '');
+                                            updatePlateSegmentAssignment(plateIndex, segmentIndex, (segment) => ({
+                                              ...segment,
+                                              [kind === 'positive' ? 'positiveStart' : 'negativeStart']: digits ? Math.max(1, Number.parseInt(digits, 10)) : DEFAULT_MICROSAMPLE_START,
+                                              [kind === 'positive' ? 'positiveManual' : 'negativeManual']: Boolean(digits)
+                                            }));
+                                          }}
+                                        />
+                                      </label>
+                                    ))}
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          ) : null}
+
+                          <div className={`project-plate-preview ${!assignment.custom && assignment.split ? 'split' : 'full'}`}>
+                            {!assignment.custom && activeSegment !== null ? (
                               <div
                                 className={`project-segment-editor ${
                                   assignment.split
@@ -15131,8 +15262,7 @@ export default function App(): JSX.Element {
                             <div className="project-plate-circle-grid">
                               {PLATE_ROWS.map((_, rowIndex) =>
                                 PLATE_COLS.map((_, colIndex) => {
-                                  const segmentIndex = assignment.split && colIndex >= 6 ? 1 : 0;
-                                  const cryoIndex = assignment.segments[segmentIndex]?.cryoIndex;
+                                  const cryoIndex = getColumnCryo(assignment, colIndex);
                                   const color =
                                     cryoIndex !== null && cryoIndex !== undefined
                                       ? getCryosectionColor(cryoIndex)
@@ -15147,7 +15277,7 @@ export default function App(): JSX.Element {
                                 })
                               )}
                             </div>
-                            <button
+                            {!assignment.custom ? <button
                               type="button"
                               className={`project-segment-overlay full ${
                                 activeSegment === 0 && !assignment.split ? 'active' : ''
@@ -15174,8 +15304,8 @@ export default function App(): JSX.Element {
                                   </span>
                                 </span>
                               )}
-                            </button>
-                            {assignment.split ? (
+                            </button> : null}
+                            {!assignment.custom && assignment.split ? (
                               <>
                                 <button
                                   type="button"
@@ -15459,7 +15589,11 @@ export default function App(): JSX.Element {
                         <thead>
                           <tr>
                             <th className="corner" />
-                            {!isPlateSplit(index) ? (
+                            {getPlateAssignment(index).custom ? (
+                              PLATE_COLS.map((col, colIndex) => (
+                                <th key={`cryo-${col}`}><div className="plate-header-label">{getCryosectionName(getCellCryoIndex(index, colIndex)) || `Unassigned ${keywordLabelLower('cryosection')}`}</div></th>
+                              ))
+                            ) : !isPlateSplit(index) ? (
                               <th colSpan={12}>
                                 <div className="plate-header-label">
                                   {plate.leftName || `Unassigned ${keywordLabelLower('cryosection')}`}
@@ -16433,7 +16567,11 @@ export default function App(): JSX.Element {
                       <thead>
                         <tr>
                           <th className="corner" />
-                          {!isPlateSplit(index) ? (
+                          {getPlateAssignment(index).custom ? (
+                            PLATE_COLS.map((col, colIndex) => (
+                              <th key={`cryo-${col}`}><div className="plate-header-label">{getCryosectionName(getCellCryoIndex(index, colIndex)) || `Unassigned ${keywordLabelLower('cryosection')}`}</div></th>
+                            ))
+                          ) : !isPlateSplit(index) ? (
                             <th colSpan={12}>
                               <div className="plate-header-label">
                                 {plate.leftName || `Unassigned ${keywordLabelLower('cryosection')}`}

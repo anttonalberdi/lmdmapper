@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+- Added a `Custom` plate assignment mode in project settings, under plate configuration. Each plate can now be set to `Whole plate`, `Split 6+6`, or `Custom`. In `Custom`, each of the 12 plate columns is painted with a cryosection or left unassigned, for example cryosection 1 in columns 1-3, cryosection 2 in columns 4-8, and cryosection 3 in columns 9-10.
+- A cryosection can cover non-adjacent columns (for example columns 1-3 and 7-8). Unassigned columns get no cryosection or microsample code, and microsample numbering is per cryosection and continues across all of its columns.
+- Custom plates are saved with the project and restored on load. Existing projects open unchanged, and projects using whole-plate or 6+6 layouts are saved exactly as before. Projects saved with a Custom layout and opened in an older LMDmapper version lose the custom column mapping.
+
 ## [1.5.0] - 2026-08-25
 
 - Contours and cut points can now be exported as GeoJSON from the Overview view. Closed contours become `Polygon` features, open ones stay `LineString`, and cut points become `Point` features named by microsample code. Geometry is written in the pixel frame of the aligned overview image with QuPath annotation properties (`objectType`, `name`, `classification` with packed ARGB colour), so the file imports directly onto that image in QuPath, ImageJ, or napari. Each feature also carries the same geometry in stage micrometres plus the microsample, well, plate, and sample-type identifiers needed to join back to the metadata CSV.
