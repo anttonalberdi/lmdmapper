@@ -23,7 +23,7 @@ jobs:
       matrix:
         include:
           - name: macOS arm64
-            os: macos-latest
+            os: macos-15
             artifact: macos-arm64
             builder_args: --mac --arm64 --publish never
           - name: macOS x64
